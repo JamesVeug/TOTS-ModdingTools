@@ -19,7 +19,7 @@ using UnityEngine;
 
 public class ItemTypeLoader
 {
-    public const string fileExtension = "_customisationColor.json";
+    public const string fileExtension = "_itemType.json";
     
     public static void LoadAll(List<string> files)
     {
