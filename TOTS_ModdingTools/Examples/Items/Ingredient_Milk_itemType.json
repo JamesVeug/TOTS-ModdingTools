@@ -1,0 +1,15 @@
+{
+	"guid": "",
+	"name": "Ingredient_Milk",
+	"SellableAspect": {
+		"BaseSellValue": 160,
+		"SpringSellMultiplier": 1,
+		"SummerSellMultiplier": 1,
+		"AutumnSellMultiplier": 1,
+		"WinterSellMultiplier": 1,
+		"QualitySellMultiplier1": 1,
+		"QualitySellMultiplier2": 1.25,
+		"QualitySellMultiplier3": 1.5,
+		"SellCountMax": 9
+	}
+}

@@ -1,0 +1,53 @@
+{
+	"OwnerID": "Young_Tom_Cotton",
+	"ItemName": "Ingredient_Oil",
+	"Items": [{
+		"UnlockID": "",
+		"ConditionOnlyIfNotOwned": false,
+		"MinRelationshipLevel": 0,
+		"MaxRelationshipLevel": 10,
+		"SeasonalChances": [{
+			"Season": "Spring",
+			"Chance": 1
+		}, {
+			"Season": "Summer",
+			"Chance": 1
+		}, {
+			"Season": "Autumn",
+			"Chance": 1
+		}, {
+			"Season": "Winter",
+			"Chance": 1
+		}],
+		"QualityWeightings": [{
+			"Quality": 1,
+			"Weighting": 1
+		}],
+		"MinStockCount": 1,
+		"MaxStockCount": 5,
+		"BaseCost": 20,
+		"QualityCostMultipliers": [{
+			"Quality": 1,
+			"Multiplier": 1
+		}, {
+			"Quality": 2,
+			"Multiplier": 1.25
+		}, {
+			"Quality": 3,
+			"Multiplier": 1.5
+		}],
+		"SeasonalCostMultipliers": [{
+			"Season": "Spring",
+			"Multiplier": 1
+		}, {
+			"Season": "Summer",
+			"Multiplier": 1
+		}, {
+			"Season": "Autumn",
+			"Multiplier": 1
+		}, {
+			"Season": "Winter",
+			"Multiplier": 1
+		}]
+	}]
+}
