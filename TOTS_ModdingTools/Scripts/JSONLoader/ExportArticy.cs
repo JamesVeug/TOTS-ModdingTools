@@ -89,8 +89,10 @@ public class ExportArticy
 
 
         KeySorter sorter = new KeySorter();
-        foreach ( var(tableName, table) in stringTables)
+        foreach (var tableEntry in stringTables)
         {
+            string tableName = tableEntry.Key;
+            var table = tableEntry.Value;
             HashSet<string> keys = new HashSet<string>();
             foreach ((string, ArticyLocalizationPackage) pair in table)
             {

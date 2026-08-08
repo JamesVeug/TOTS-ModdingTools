@@ -3,6 +3,14 @@
     <PropertyGroup>
         <TargetFramework>net48</TargetFramework>
         <LangVersion>12</LangVersion>
+        <!-- Compile against the game's own (unstripped Unity/Mono) corlib instead of the
+             machine's .NET Framework / reference assemblies. Required because the game's
+             Assembly-CSharp references types such as Queue<>/Stack<> as living in mscorlib
+             (Unity Mono layout), whereas .NET Framework places them in System.dll. Redirecting
+             the framework path makes every framework assembly (mscorlib, System, System.Core,
+             netstandard, ...) resolve from the same consistent Unity corlib set. -->
+        <FrameworkPathOverride>$(TOTSPath)/unstripped_corlib</FrameworkPathOverride>
+        <DisableImplicitFrameworkReferences>false</DisableImplicitFrameworkReferences>
         <AssemblyName>ModdingTools</AssemblyName>
         <Description>Mod that adds helper methods for other mods and fixes/QOL changes for the game</Description>
         <Version>0.2.0</Version>
@@ -27,7 +35,13 @@
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
             <PrivateAssets>all</PrivateAssets>
         </PackageReference>
-        <Reference Include="$(TOTSPath)/unstripped_corlib/mscorlib.dll" Publicize="true" private="false"/>
+        <!-- Do NOT publicize mscorlib: doing so exposes Mono-internal helpers such as
+             System.IO.MonoLinqHelper whose extension methods then collide with System.Linq
+             (ambiguous ToArray/etc.). We don't need mscorlib internals anyway. -->
+        <Reference Include="$(TOTSPath)/unstripped_corlib/mscorlib.dll" private="false"/>
+        <!-- Unity's netstandard is 2.1.0.0; the net48 built-in netstandard shim is only 2.0.0.0,
+             so reference the game's copy explicitly to satisfy the game assemblies. -->
+        <Reference Include="$(TOTSPath)/unstripped_corlib/netstandard.dll" private="false"/>
         <Reference Include="$(TOTSPath)/unstripped_corlib/UnityEngine.dll" Publicize="true" private="false"/>
         <Reference Include="$(TOTSPath)/unstripped_corlib/UnityEngine.CoreModule.dll" Publicize="true" private="false"/>
         <Reference Include="$(TOTSPath)/unstripped_corlib/UnityEngine.IMGUIModule.dll" Publicize="true" private="false"/>
@@ -62,9 +76,13 @@
         </None>
     </ItemGroup>
       
-    <ItemGroup Condition="'$(TargetFramework.TrimEnd(`0123456789`))' == 'net'">
+    <!-- Microsoft .NET Framework reference assemblies intentionally NOT referenced:
+         we compile against the game's own unstripped Unity/Mono corlib (see references above)
+         so that mscorlib-hosted types like Queue<>/Stack<> resolve against the same assembly
+         layout the game's Assembly-CSharp was built against. -->
+    <!-- <ItemGroup Condition="'$(TargetFramework.TrimEnd(`0123456789`))' == 'net'">
         <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
-    </ItemGroup>
+    </ItemGroup> -->
     
     <Target Name="Deploy" AfterTargets="Build">
         <ItemGroup>
