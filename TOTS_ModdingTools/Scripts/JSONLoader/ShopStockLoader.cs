@@ -143,7 +143,7 @@ public class ShopStockLoader
     }
 }
 
-[GenerateSchema("ShopStock", "Things that NPCs sell", ItemTypeLoader.fileExtension)]
+[GenerateSchema("ShopStock", "Things that NPCs sell", ShopStockLoader.fileExtension)]
 public class ShopStockData : IInitializable
 {
     public string OwnerID;
