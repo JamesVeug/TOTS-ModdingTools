@@ -445,7 +445,6 @@ public class ItemTypeLoader
             APILogger.LogInfo($"Exporting {set.m_ItemTypes.Count} {setName} ItemTypes.");
             foreach (ItemType itemType in set.m_ItemTypes)
             {
-                // GoodsTypes ItemTypesTypes = itemType.name.ToGoodsTypes();
                 ItemTypeData data = new ItemTypeData();
                 data.Initialize();
 

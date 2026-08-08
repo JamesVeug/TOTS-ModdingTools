@@ -267,17 +267,13 @@ public class ExportArticy
         public void GetQuestNameAndSpeaker(ArticyObject articyObject, out string questName, out string speakerName)
         {
             questName = "";
-            speakerName = "";
+            speakerName = ""; 
             if (articyObject is IObjectWithSpeaker iSpeaker)
             {
                 if (iSpeaker.Speaker != null && iSpeaker.Speaker is IObjectWithDisplayName objectWithDisplayName)
                 {
                     speakerName = ArticyTextExtension.Resolve(objectWithDisplayName.DisplayName);
                 }
-            }
-            else
-            {
-                Debug.Log("Speaker not found for object: " + articyObject.GetType().Name);
             }
             
             ArticyObject p = articyObject;
