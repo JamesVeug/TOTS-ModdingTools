@@ -1,21 +1,16 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using TOTS_ModdingTools;
-using TOTS_ModdingTools.Helpers;
 using TinyJson;
 using TotS;
-using TotS.BuySell;
 using TotS.Cooking;
 using TotS.Data;
 using TotS.DateTime;
 using TotS.DateTime.Weather;
 using TotS.Fishing;
 using TotS.Items;
-using TotS.Schema;
 using TotS.SharedMeals;
-using UnityEngine;
 
 public class ItemTypeLoader
 {
@@ -36,7 +31,7 @@ public class ItemTypeLoader
             
             try
             {
-                APILogger.LogVerbose($"Loading JSON (ItemTypes) {file}");
+                APILogger.LogInfo($"Loading JSON (ItemTypes) {file}");
                 ItemTypeData data = JSONParser.FromFilePath<ItemTypeData>(file);
                 if (data == null)
                 {

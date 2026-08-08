@@ -28,7 +28,7 @@ public class ShopStockLoader
             
             try
             {
-                APILogger.LogVerbose($"Loading JSON (ShopStock) {file}");
+                APILogger.LogInfo($"Loading JSON (ShopStock) {file}");
                 ShopStockData data = JSONParser.FromFilePath<ShopStockData>(file);
                 if (data == null)
                 {

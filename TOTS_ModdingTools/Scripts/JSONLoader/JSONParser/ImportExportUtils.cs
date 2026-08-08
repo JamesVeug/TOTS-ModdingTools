@@ -206,7 +206,7 @@ public static partial class ImportExportUtils
                 }
                 else
                 {
-                    Warning("No prefab specified");
+                    Warning("DisplayItem not specified");
                 }
             }
             else

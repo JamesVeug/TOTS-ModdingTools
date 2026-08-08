@@ -43,7 +43,7 @@ public class CustomisationColorLoader
 
             try
             {
-                APILogger.LogVerbose($"Loading JSON (CustomisationColor) {file}");
+                APILogger.LogInfo($"Loading JSON (CustomisationColor) {file}");
                 CustomisationColorData data = JSONParser.FromFilePath<CustomisationColorData>(file);
                 if (data == null)
                 {
