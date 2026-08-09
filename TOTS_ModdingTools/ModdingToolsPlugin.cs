@@ -55,6 +55,7 @@ internal class ModdingToolsPlugin : BaseUnityPlugin
         PluginDirectory = Path.GetDirectoryName(Info.Location); 
 
         Configs.InitializeConfigs(Config);
+        HotReloadManager.Initialize();
         ModdedSaveManager.Initialize();
         // StylingManager.Initialize();
         StartLoadingAddressables();
@@ -150,6 +151,11 @@ internal class ModdingToolsPlugin : BaseUnityPlugin
         };
     }
 
+    private void OnApplicationFocus(bool hasFocus)
+    {
+        HotReloadManager.OnFocus(hasFocus);
+    }
+
     private void LateUpdate()
     {
         Hotkeys.Update();
@@ -204,6 +210,11 @@ internal class ModdingToolsPlugin : BaseUnityPlugin
     public static void LoadAllFiles()
     {
         List<string> files = GetAllJLDRFiles();
+        LoadFiles(files);
+    }
+    
+    public static void LoadFiles(List<string> files)
+    {
         if (Configs.APILogLevel >= APILogger.APILogLevel.Verbose)
         {
             APILogger.LogInfo("Loading all JSON files:" + string.Join(", ", files.Select(Path.GetFileName)));

@@ -29,8 +29,21 @@ internal static class Configs
         }
     }
 
+    internal static bool HotReloadJSONOnFocus
+    {
+        get => m_HotReloadJSONOnFocus.Value;
+        set
+        {
+            m_HotReloadJSONOnFocus.Value = value;
+            ModdingToolsPlugin.Instance.Config.Save();
+        }
+    }
+
+    internal static ConfigEntry<bool> HotReloadJSONOnFocusEntry => m_HotReloadJSONOnFocus;
+
 
     private static ConfigEntry<bool> m_ExportGameToJSON;
+    private static ConfigEntry<bool> m_HotReloadJSONOnFocus;
     private static ConfigEntry<APILogger.APILogLevel> m_LogLevel;
     
     private static ConfigFile m_ConfigFile;
@@ -46,8 +59,14 @@ internal static class Configs
             "Info - Show errors, warnings and info\n" +
             "Debug - Show all logs including debug logs");
             
-        m_ExportGameToJSON = Bind("Exporting", "Export Game to JSON", false, 
+        m_ExportGameToJSON = Bind("Exporting", "Export Game to JSON", false,
             $"When set to true JSONLoader will export as much data as it can to '{ModdingToolsPlugin.ExportPath}'.");
+
+        m_HotReloadJSONOnFocus = Bind("General", "Hot Reload JSON On Focus", true,
+            "When true, editing any mod .json file and then re-focusing the game window reloads all JSON " +
+            "without restarting. Handy while authoring content; leave off for normal play.\n" +
+            "Note: edited values on existing content reload well, but removing content or changing set " +
+            "membership may require a full restart to fully apply.");
     }
 
     private static ConfigEntry<T> Bind<T>(string section, string key, T defaultValue, string description)
