@@ -1,0 +1,98 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <!-- net8.0 (not net48) so the CLR can load the game's Unity-Mono / netstandard 2.1
+             assemblies. net8.0-windows enables WinForms. x64 to match the game's Unity player. -->
+        <OutputType>WinExe</OutputType>
+        <TargetFramework>net8.0-windows</TargetFramework>
+        <UseWindowsForms>true</UseWindowsForms>
+        <LangVersion>12</LangVersion>
+        <Nullable>disable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <PlatformTarget>x64</PlatformTarget>
+        <AssemblyName>TOTS_Editor</AssemblyName>
+        <RootNamespace>TOTS_Editor</RootNamespace>
+        <Description>GUI for creating and editing Tales of the Shire mod items without writing JSON.</Description>
+        <Version>0.1.0</Version>
+        <!-- We reference a net48 assembly (ModdingTools.dll) and Unity assemblies from a net8
+             project. These emit "processor architecture mismatch"/"conflicts" warnings that are
+             benign here because everything is resolved at runtime from the game install. -->
+        <NoWarn>$(NoWarn);MSB3277;CS1701;CS1702;NU1702</NoWarn>
+        <!-- Assemblies referenced below are resolved at runtime from the game folder (see
+             AssemblyResolver); never copy the game's DLLs into our output / redistribute them. -->
+        <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    </PropertyGroup>
+
+    <!-- Bake the dev machine's game path and the ModdingTools.dll output dir into the assembly
+         as fallbacks so the editor can resolve dependencies when run from its own bin/ during
+         development. In production the editor runs from inside the game install and finds them by
+         walking up from its own folder. -->
+    <ItemGroup>
+        <AssemblyMetadata Include="TOTSPath" Value="$(TOTSPath)" />
+        <AssemblyMetadata Include="ModdingToolsDir" Value="$(MSBuildProjectDirectory)\..\TOTS_ModdingTools\bin\$(Configuration)\net48" />
+    </ItemGroup>
+
+    <!-- Build the mod first (build-order only). ReferenceOutputAssembly=false + undefining
+         TargetFramework avoids net8<->net48 TFM negotiation; the actual metadata reference to
+         ModdingTools.dll is the <Reference> below. -->
+    <ItemGroup>
+        <ProjectReference Include="..\TOTS_ModdingTools\TOTS_ModdingTools.csproj">
+            <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+            <SkipGetTargetFrameworkProperties>true</SkipGetTargetFrameworkProperties>
+            <UndefineProperties>TargetFramework</UndefineProperties>
+            <Private>false</Private>
+        </ProjectReference>
+    </ItemGroup>
+
+    <!-- The JSONLoader code we reuse: DTOs (ItemTypeData/ShopStockData + *AspectData),
+         TinyJson.JSONParser, LocalizableField, and EditorSupport. -->
+    <ItemGroup>
+        <Reference Include="ModdingTools">
+            <HintPath>..\TOTS_ModdingTools\bin\$(Configuration)\net48\ModdingTools.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+    </ItemGroup>
+
+    <!-- Game assemblies: needed at compile time to resolve the DTO field/enum types, and at
+         runtime for live enum values. Not copied to output (Private=false) - resolved from the
+         game install via AssemblyResolver. -->
+    <ItemGroup>
+        <Reference Include="Assembly-CSharp">
+            <HintPath>$(TOTSPath)\TotS_Data\Managed\Assembly-CSharp.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="UnityEngine">
+            <HintPath>$(TOTSPath)\TotS_Data\Managed\UnityEngine.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="UnityEngine.CoreModule">
+            <HintPath>$(TOTSPath)\TotS_Data\Managed\UnityEngine.CoreModule.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="Newtonsoft.Json">
+            <HintPath>$(TOTSPath)\TotS_Data\Managed\Newtonsoft.Json.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <!-- BepInEx.Configuration.ConfigFile - used to toggle the mod's "Export Game to JSON"
+             setting in the game's config file. Resolved at runtime from BepInEx/core. -->
+        <Reference Include="BepInEx">
+            <HintPath>$(TOTSPath)\BepInEx\core\BepInEx.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+    </ItemGroup>
+
+    <!-- Copy the built editor next to the mod inside BepInEx (staging package + live game),
+         mirroring the mod's Deploy target. Does NOT launch the game. -->
+    <Target Name="DeployEditor" AfterTargets="Build">
+        <PropertyGroup>
+            <EditorStaging>..\TOTS_ModdingTools\bin\$(Configuration)\net48\NexusMods\Mod\BepInEx\plugins\ModdingTools\Editor</EditorStaging>
+            <EditorLive>$(BepInExPath)\plugins\ModdingTools\Editor</EditorLive>
+        </PropertyGroup>
+        <ItemGroup>
+            <EditorOutput Include="$(OutputPath)\**\*.*" />
+        </ItemGroup>
+        <Copy SourceFiles="@(EditorOutput)" DestinationFolder="$(EditorStaging)\%(RecursiveDir)" SkipUnchangedFiles="true" />
+        <Copy SourceFiles="@(EditorOutput)" DestinationFolder="$(EditorLive)\%(RecursiveDir)" SkipUnchangedFiles="true" />
+    </Target>
+
+</Project>

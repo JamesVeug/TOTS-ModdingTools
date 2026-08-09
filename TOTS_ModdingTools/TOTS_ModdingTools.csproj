@@ -15,7 +15,7 @@
         <Description>Mod that adds helper methods for other mods and fixes/QOL changes for the game</Description>
         <Version>0.2.0</Version>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-        <BepInExPath>C:\Program Files (x86)\Steam\steamapps\common\TOTS\BepInEx\</BepInExPath> 
+        <!-- BepInExPath is defined in Directory.Path.props (shared with TOTS_Editor). -->
     </PropertyGroup>
 
     <ItemGroup>
