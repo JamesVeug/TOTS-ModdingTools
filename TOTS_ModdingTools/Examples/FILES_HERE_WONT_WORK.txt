@@ -1,0 +1,2 @@
+﻿This folder and all files and folders inside it will not be imported into Tales of the Shire.
+If you want to use them, copy them to TOTS/BepInEx/plugins

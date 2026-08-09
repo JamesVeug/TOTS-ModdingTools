@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using TOTS_ModdingTools.Helpers;
 using BepInEx;
 using HarmonyLib;
@@ -233,10 +234,7 @@ internal class ModdingToolsPlugin : BaseUnityPlugin
     private static void ExportAllFiles()
     {
         ImportExportUtils.SetDebugPath("");
-        if (!Directory.Exists(ExportPath))
-        {
-            Directory.CreateDirectory(ExportPath);
-        }
+        CreateExportDirectory();
         
         APILogger.LogInfo($"Exporting all files to {ExportPath}... Grab a coffee... this will take a long time!");
 
@@ -245,5 +243,23 @@ internal class ModdingToolsPlugin : BaseUnityPlugin
         JSONSchemaGenerator.GenerateAndExport();
         ShopStockLoader.ExportAll();
         ItemTypeLoader.ExportAll(); 
+    }
+    private static void CreateExportDirectory()
+    {
+        if (!Directory.Exists(ExportPath))
+        {
+            Directory.CreateDirectory(ExportPath);
+        }
+        
+        string filePath = Path.Combine(ExportPath, "FILES_HERE_WONT_WORK.txt");
+        if (File.Exists(filePath))
+        {
+            return;
+        }
+        
+        StringBuilder text = new StringBuilder();
+        text.AppendLine("This folder and all files and folders inside it will not be imported into Tales of the Shire.");
+        text.AppendLine("If you want to use them, copy them to TOTS/BepInEx/plugins");
+        File.WriteAllText(filePath, text.ToString());
     }
 }
