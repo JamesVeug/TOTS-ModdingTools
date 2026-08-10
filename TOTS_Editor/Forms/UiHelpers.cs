@@ -13,6 +13,38 @@ internal static class UiHelpers
         return p;
     }
 
+    /// <summary>True for files under the ModdingTools Exported/Examples reference dumps (not user mod content).</summary>
+    public static bool IsReferenceDump(string file)
+    {
+        string p = file.Replace('/', '\\');
+        return p.IndexOf("\\ModdingTools\\Exported\\", StringComparison.OrdinalIgnoreCase) >= 0
+            || p.IndexOf("\\ModdingTools\\Examples\\", StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    public static string RelativeTo(string root, string file)
+    {
+        try
+        {
+            return Path.GetRelativePath(root, file);
+        }
+        catch
+        {
+            return Path.GetFileName(file);
+        }
+    }
+
+    public static bool PathsEqual(string a, string b)
+    {
+        try
+        {
+            return string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     /// <summary>Load a small icon image without keeping a lock on the file.</summary>
     public static Image LoadIconUnlocked(string path, int size = 28)
     {

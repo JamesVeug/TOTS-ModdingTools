@@ -1,7 +1,6 @@
 using System.Drawing;
 using System.Windows.Forms;
 using TinyJson;
-using TOTS_Editor.Serialization;
 using TOTS_Editor.Services;
 
 namespace TOTS_Editor.Forms;
@@ -22,7 +21,9 @@ public sealed class ShopsView : UserControl
     private readonly Button _saveButton = new() { Text = "Save shop stock", AutoSize = true, Enabled = false };
     private readonly Label _status = new() { AutoSize = true, ForeColor = Color.Gray, Padding = new Padding(8, 8, 0, 0) };
 
+    private readonly ToolTip _tips = new();
     private ShopStockEditorPanel _current;
+    private string _currentPath;
     private Button _selectedButton;
 
     public ShopsView(ItemCatalog catalog, string modFolder, Action onChanged)
@@ -62,6 +63,19 @@ public sealed class ShopsView : UserControl
 
     private void RefreshList()
     {
+        _list.SuspendLayout();
+        try
+        {
+            RefreshListCore();
+        }
+        finally
+        {
+            _list.ResumeLayout(true);
+        }
+    }
+
+    private void RefreshListCore()
+    {
         _list.Controls.Clear();
         _selectedButton = null;
 
@@ -71,8 +85,11 @@ public sealed class ShopsView : UserControl
             return;
         }
 
-        string[] files = Directory.GetFiles(_modFolder, "*_shopStock.json", SearchOption.TopDirectoryOnly)
-            .OrderBy(Path.GetFileName)
+        // Recurse subfolders (so the plugins root shows every mod's shop stock); skip the
+        // ModdingTools reference dumps.
+        string[] files = Directory.GetFiles(_modFolder, "*_shopStock.json", SearchOption.AllDirectories)
+            .Where(f => !UiHelpers.IsReferenceDump(f))
+            .OrderBy(f => UiHelpers.RelativeTo(_modFolder, f), StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
         if (files.Length == 0)
@@ -94,6 +111,7 @@ public sealed class ShopsView : UserControl
                 Margin = new Padding(2),
             };
             button.Click += (_, _) => SelectShop(button);
+            _tips.SetToolTip(button, UiHelpers.RelativeTo(_modFolder, file));
             _list.Controls.Add(button);
         }
 
@@ -109,6 +127,7 @@ public sealed class ShopsView : UserControl
         try
         {
             ShopStockData data = File.ReadAllText(path).FromJson<ShopStockData>();
+            _currentPath = path;
             ShowEditor(data);
             Highlight(button);
         }
@@ -120,11 +139,20 @@ public sealed class ShopsView : UserControl
 
     private void ShowEditor(ShopStockData data)
     {
-        _editorHost.Controls.Clear();
-        _current = new ShopStockEditorPanel(_catalog, data);
-        _editorHost.Controls.Add(_current);
-        _saveButton.Enabled = true;
-        _status.Text = "";
+        // Batch the swap so the AutoSize editor tree lays out once instead of on every control add.
+        _editorHost.SuspendLayout();
+        try
+        {
+            _editorHost.Controls.Clear();
+            _current = new ShopStockEditorPanel(_catalog, data);
+            _editorHost.Controls.Add(_current);
+            _saveButton.Enabled = true;
+            _status.Text = "";
+        }
+        finally
+        {
+            _editorHost.ResumeLayout(true);
+        }
     }
 
     private void Highlight(Button button)
@@ -144,6 +172,7 @@ public sealed class ShopsView : UserControl
     {
         var data = new ShopStockData();
         data.Initialize();
+        _currentPath = null;
         ShowEditor(data);
         if (_selectedButton != null)
         {
@@ -165,11 +194,19 @@ public sealed class ShopsView : UserControl
             return;
         }
 
-        string path = Path.Combine(_modFolder, $"{_current.OwnerId}_{_current.ItemName}_shopStock.json");
+        // Save back to the file's own folder when editing an existing entry; new entries go to the
+        // chosen mod-folder root.
+        string dir = _currentPath != null ? Path.GetDirectoryName(_currentPath) : _modFolder;
+        string path = Path.Combine(dir, $"{_current.OwnerId}_{_current.ItemName}_shopStock.json");
         try
         {
-            Directory.CreateDirectory(_modFolder);
-            File.WriteAllText(path, PartialJsonWriter.ToJson(_current.Data));
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(path, JSONParser.ToJSON(_current.Data, omitNulls: true));
+
+            if (_currentPath != null && !UiHelpers.PathsEqual(_currentPath, path) && File.Exists(_currentPath))
+            {
+                try { File.Delete(_currentPath); } catch { /* leave the old file if it's locked */ }
+            }
         }
         catch (Exception ex)
         {
@@ -177,6 +214,7 @@ public sealed class ShopsView : UserControl
             return;
         }
 
+        _currentPath = path;
         _status.Text = "Saved " + Path.GetFileName(path);
         _onChanged?.Invoke();
         RefreshList();

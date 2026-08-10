@@ -1,7 +1,6 @@
 using System.Drawing;
 using System.Windows.Forms;
 using TinyJson;
-using TOTS_Editor.Serialization;
 using TOTS_Editor.Services;
 
 namespace TOTS_Editor.Forms;
@@ -24,6 +23,7 @@ public sealed class ItemsView : UserControl
     private readonly Button _saveButton = new() { Text = "Save item", AutoSize = true, Enabled = false };
     private readonly Label _status = new() { AutoSize = true, ForeColor = Color.Gray, Padding = new Padding(8, 8, 0, 0) };
 
+    private readonly ToolTip _tips = new();
     private ItemEditorPanel _current;
     private string _currentPath;
     private Button _selectedButton;
@@ -68,6 +68,19 @@ public sealed class ItemsView : UserControl
 
     private void RefreshList()
     {
+        _list.SuspendLayout();
+        try
+        {
+            RefreshListCore();
+        }
+        finally
+        {
+            _list.ResumeLayout(true);
+        }
+    }
+
+    private void RefreshListCore()
+    {
         _list.Controls.Clear();
         _selectedButton = null;
 
@@ -77,8 +90,12 @@ public sealed class ItemsView : UserControl
             return;
         }
 
-        string[] files = Directory.GetFiles(_modFolder, "*_itemType.json", SearchOption.TopDirectoryOnly)
-            .OrderBy(Path.GetFileName)
+        // Recurse subfolders so choosing the plugins root shows items across every mod. Skip the
+        // ModdingTools reference dumps (Exported/Examples) - those are read-only source material,
+        // not the user's editable mod content (use "New Item" to clone from them).
+        string[] files = Directory.GetFiles(_modFolder, "*_itemType.json", SearchOption.AllDirectories)
+            .Where(f => !UiHelpers.IsReferenceDump(f))
+            .OrderBy(f => UiHelpers.RelativeTo(_modFolder, f), StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
         if (files.Length == 0)
@@ -129,6 +146,7 @@ public sealed class ItemsView : UserControl
             Margin = new Padding(2),
         };
         button.Click += (_, _) => SelectItem(button);
+        _tips.SetToolTip(button, UiHelpers.RelativeTo(_modFolder, file));
         return button;
     }
 
@@ -167,7 +185,9 @@ public sealed class ItemsView : UserControl
             // FromJson already ran Initialize() (IInitializable) and then populated localized fields
             // from the file - do NOT call Initialize() again or it wipes DisplayName/Description.
             ItemTypeData item = File.ReadAllText(path).FromJson<ItemTypeData>();
-            ShowEditor(item, path, isEdit: true);
+            // The game's exported item (matched on Name+Guid) supplies the per-field default values.
+            ItemTypeData defaults = _exported?.GetDefaultItem(item);
+            ShowEditor(item, path, isEdit: true, defaults);
             Highlight(button);
         }
         catch (Exception ex)
@@ -176,14 +196,24 @@ public sealed class ItemsView : UserControl
         }
     }
 
-    private void ShowEditor(ItemTypeData item, string path, bool isEdit)
+    private void ShowEditor(ItemTypeData item, string path, bool isEdit, ItemTypeData defaults = null)
     {
-        _editorHost.Controls.Clear();
-        _current = new ItemEditorPanel(_catalog, item, isEdit);
-        _currentPath = path;
-        _editorHost.Controls.Add(_current);
-        _saveButton.Enabled = true;
-        _status.Text = "";
+        // The item editor is a deep tree of AutoSize panels; adding it while layout is live makes
+        // every ancestor re-layout repeatedly. Batch the swap into a single layout pass.
+        _editorHost.SuspendLayout();
+        try
+        {
+            _editorHost.Controls.Clear();
+            _current = new ItemEditorPanel(_catalog, item, isEdit, defaults);
+            _currentPath = path;
+            _editorHost.Controls.Add(_current);
+            _saveButton.Enabled = true;
+            _status.Text = "";
+        }
+        finally
+        {
+            _editorHost.ResumeLayout(true);
+        }
     }
 
     private void Highlight(Button button)
@@ -213,11 +243,20 @@ public sealed class ItemsView : UserControl
             return;
         }
 
-        string path = Path.Combine(_modFolder, name + "_itemType.json");
+        // Save back to the item's own folder (it may live in a mod subfolder); only brand-new
+        // items with no source file go to the chosen mod-folder root.
+        string dir = _currentPath != null ? Path.GetDirectoryName(_currentPath) : _modFolder;
+        string path = Path.Combine(dir, name + "_itemType.json");
         try
         {
-            Directory.CreateDirectory(_modFolder);
-            File.WriteAllText(path, PartialJsonWriter.ToJson(_current.Item));
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(path, JSONParser.ToJSON(_current.Item, omitNulls: true));
+
+            // If the item was renamed, remove the old file so the game doesn't load both.
+            if (_currentPath != null && !UiHelpers.PathsEqual(_currentPath, path) && File.Exists(_currentPath))
+            {
+                try { File.Delete(_currentPath); } catch { /* leave the old file if it's locked */ }
+            }
         }
         catch (Exception ex)
         {
@@ -276,7 +315,7 @@ public sealed class ItemsView : UserControl
         {
             Directory.CreateDirectory(_modFolder);
             CopyReferencedIcons(template, Path.GetDirectoryName(dlg.FileName), _modFolder);
-            File.WriteAllText(path, PartialJsonWriter.ToJson(template));
+            File.WriteAllText(path, JSONParser.ToJSON(template, omitNulls: true));
         }
         catch (Exception ex)
         {

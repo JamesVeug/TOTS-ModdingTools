@@ -24,6 +24,7 @@ public sealed class MainForm : Form
     private readonly Dictionary<string, Button> _categoryButtons = new();
 
     private string _activeCategory = Categories[0];
+    private string _appliedModFolder;
 
     public MainForm()
     {
@@ -39,6 +40,7 @@ public sealed class MainForm : Form
         StartPosition = FormStartPosition.CenterScreen;
 
         BuildShell();
+        _appliedModFolder = ModFolder();
         RebuildCatalog();
         Render();
     }
@@ -169,7 +171,16 @@ public sealed class MainForm : Form
 
     private void OnModFolderChanged()
     {
-        _settings.ModFolder = ModFolder();
+        // Leave fires whenever focus moves off the textbox - including re-activating the app after
+        // an alt-tab. Rebuilding the catalog + re-rendering here is expensive (it re-parses the
+        // whole exported game dump), so only do it when the path actually changed.
+        string folder = ModFolder();
+        if (string.Equals(folder, _appliedModFolder, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        _appliedModFolder = folder;
+        _settings.ModFolder = folder;
         _settings.Save();
         RebuildCatalog();
         Render();

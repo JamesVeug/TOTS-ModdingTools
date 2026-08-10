@@ -70,8 +70,8 @@ internal static class AppRunner
             sb.AppendLine($"Enum {seasonType.Name}: {string.Join(", ", Enum.GetNames(seasonType))}");
 
             // Partial-writer round trip: Milk must stay a minimal override file.
-            string written = Serialization.PartialJsonWriter.ToJson(item);
-            sb.AppendLine("--- PartialJsonWriter(Milk) ---");
+            string written = JSONParser.ToJSON(item, omitNulls: true);
+            sb.AppendLine("--- ToJSON(Milk, omitNulls) ---");
             sb.AppendLine(written.TrimEnd());
             sb.AppendLine("-------------------------------");
             AssertTrue(sb, "has SellableAspect", written.Contains("SellableAspect"));
@@ -97,8 +97,8 @@ internal static class AppRunner
                 VariableTraits = new[] { "Bread" },
                 FinishedProduct = "LembasBread",
             };
-            string recipeJson = Serialization.PartialJsonWriter.ToJson(recipe);
-            sb.AppendLine("--- PartialJsonWriter(Recipe) ---");
+            string recipeJson = JSONParser.ToJSON(recipe, omitNulls: true);
+            sb.AppendLine("--- ToJSON(Recipe, omitNulls) ---");
             sb.AppendLine(recipeJson.TrimEnd());
             sb.AppendLine("---------------------------------");
             AssertTrue(sb, "recipe HasRecipeAspect true", recipeJson.Contains("\"HasRecipeAspect\": true"));
@@ -109,7 +109,7 @@ internal static class AppRunner
             // ----- shop stock write + read back an example -----
             string oil = FindExampleShop("Young_Tom_Cotton_Ingredient_Oil_shopStock.json");
             ShopStockData shop = File.ReadAllText(oil).FromJson<ShopStockData>();
-            string shopJson = Serialization.PartialJsonWriter.ToJson(shop);
+            string shopJson = JSONParser.ToJSON(shop, omitNulls: true);
             AssertTrue(sb, "shop OwnerID", shopJson.Contains("\"OwnerID\": \"Young_Tom_Cotton\""));
             AssertTrue(sb, "shop Items array", shopJson.Contains("\"Items\""));
             AssertTrue(sb, "shop SeasonalChances", shopJson.Contains("SeasonalChances"));
@@ -125,6 +125,36 @@ internal static class AppRunner
             newItem.Initialize();
             using (var p = new Forms.ItemEditorPanel(catalog, newItem, false)) { }
             using (var p = new Forms.ItemEditorPanel(catalog, item, true)) { }
+
+            // ----- exported-defaults ("Default: X" reset buttons) -----
+            // Look the edited item up in the real export (matched on Name+Guid) and confirm the field
+            // editors render default buttons sourced from it.
+            ItemTypeData defaults = exported.GetDefaultItem(item);
+            sb.AppendLine($"Milk default : {(defaults == null ? "<none>" : "MaxStacks=" + defaults.StorageAspect?.MaxStacks)}");
+            AssertTrue(sb, "found exported default for Milk (Name+Guid match)", defaults != null);
+            using (var p = new Forms.ItemEditorPanel(catalog, item, true, defaults))
+            {
+                AssertTrue(sb, "renders 'Default:' reset buttons", CountDefaultButtons(p) > 0);
+            }
+            // A record whose Guid does not match the export must NOT resolve a default.
+            var mismatch = new ItemTypeData { Name = item.Name, Guid = "no-such-guid" };
+            AssertTrue(sb, "Guid mismatch yields no default", exported.GetDefaultItem(mismatch) == null);
+
+            // Deterministic diff/same styling: one aspect field overridden vs the default, one matching.
+            var baseItem = new ItemTypeData();
+            baseItem.Initialize();
+            baseItem.SellableAspect = new SellableAspectData { BaseSellValue = 100f, SellCountMax = 9 };
+            var overItem = new ItemTypeData();
+            overItem.Initialize();
+            overItem.SellableAspect = new SellableAspectData { BaseSellValue = 200f, SellCountMax = 9 };
+            using (var p = new Forms.ItemEditorPanel(catalog, overItem, true, baseItem))
+            {
+                int yellow = CountLabelsWithColor(p, ReflectionFieldEditor.DiffersFromDefaultColor);
+                int grey = CountLabelsWithColor(p, ReflectionFieldEditor.SameAsDefaultColor);
+                sb.AppendLine($"Styling      : {yellow} differ-labels, {grey} same-labels");
+                AssertTrue(sb, "differing field label is yellow", yellow > 0);   // BaseSellValue 200 vs 100
+                AssertTrue(sb, "matching field label is grey", grey > 0);        // SellCountMax 9 vs 9
+            }
             using (var p = new Forms.ShopStockEditorPanel(catalog, shop)) { }
             using (var v = new Forms.ItemsView(catalog, tmp, exported, () => { })) { }
             using (var v = new Forms.ShopsView(catalog, tmp, () => { })) { }
@@ -198,6 +228,28 @@ internal static class AppRunner
         host.DrawToBitmap(bmp, new System.Drawing.Rectangle(0, 0, bmp.Width, bmp.Height));
         bmp.Save(path, System.Drawing.Imaging.ImageFormat.Png);
         host.Close();
+    }
+
+    /// <summary>Count the "Default: X" reset buttons anywhere in a control's subtree.</summary>
+    private static int CountDefaultButtons(Control root)
+    {
+        int count = root is Button b && b.Text.StartsWith("Default:", StringComparison.Ordinal) ? 1 : 0;
+        foreach (Control child in root.Controls)
+        {
+            count += CountDefaultButtons(child);
+        }
+        return count;
+    }
+
+    /// <summary>Count labels whose foreground is <paramref name="color"/> anywhere in the subtree.</summary>
+    private static int CountLabelsWithColor(Control root, System.Drawing.Color color)
+    {
+        int count = root is Label && root.ForeColor.ToArgb() == color.ToArgb() ? 1 : 0;
+        foreach (Control child in root.Controls)
+        {
+            count += CountLabelsWithColor(child, color);
+        }
+        return count;
     }
 
     private static void AssertTrue(StringBuilder sb, string label, bool condition)

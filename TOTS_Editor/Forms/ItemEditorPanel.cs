@@ -15,6 +15,7 @@ public sealed class ItemEditorPanel : UserControl
     private readonly ItemCatalog _catalog;
     private readonly ItemTypeData _item;
     private readonly bool _isEdit;
+    private readonly ItemTypeData _defaults;
 
     private readonly TextBox _nameBox = new() { Width = 360 };
     private readonly TextBox _displayNameBox = new() { Width = 360 };
@@ -24,11 +25,12 @@ public sealed class ItemEditorPanel : UserControl
     public ItemTypeData Item => _item;
     public string ItemName => _nameBox.Text.Trim();
 
-    public ItemEditorPanel(ItemCatalog catalog, ItemTypeData item, bool isEdit)
+    public ItemEditorPanel(ItemCatalog catalog, ItemTypeData item, bool isEdit, ItemTypeData defaults = null)
     {
         _catalog = catalog;
         _item = item;
         _isEdit = isEdit;
+        _defaults = defaults;
         Dock = DockStyle.Fill;
         Build();
     }
@@ -47,7 +49,15 @@ public sealed class ItemEditorPanel : UserControl
 
         foreach ((FieldInfo has, FieldInfo data) in GetAspectPairs())
         {
-            var section = new AspectSection(_item, has, data, _catalog, _isEdit);
+            // The default aspect object (may be null when the item has no exported default, or the
+            // default doesn't carry this aspect) - drives the per-field "Default: X" reset buttons.
+            object aspectDefaults = _defaults != null ? data.GetValue(_defaults) : null;
+            // Whether the exported default has this aspect enabled - drives the "Enable" toggle's
+            // default affordance. Null when there is no exported default to compare against.
+            bool? defaultEnabled = _defaults == null
+                ? (bool?)null
+                : (bool?)has.GetValue(_defaults) == true || aspectDefaults != null;
+            var section = new AspectSection(_item, has, data, _catalog, _isEdit, aspectDefaults, defaultEnabled);
             _sections.Add(section);
             body.Controls.Add(section.Control);
         }
