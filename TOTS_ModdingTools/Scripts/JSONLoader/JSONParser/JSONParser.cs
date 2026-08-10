@@ -564,13 +564,22 @@ namespace TinyJson
             info.SetValue(o, ParseValue(info.PropertyType, v), null);
         }
 
-        public static string ToJSON<T>(T t)
+        /// <summary>
+        /// Serialise <paramref name="t"/> to the TinyJson dialect.
+        /// When <paramref name="omitNulls"/> is false (default) every field is written - unset
+        /// nullables become 0/false, null objects become null - which is what a full game export
+        /// (ExportAll) wants. When true, "unset" fields are omitted entirely (null / unset
+        /// Nullable&lt;T&gt; / empty string / empty array / empty localised field / an object whose
+        /// fields all got omitted). Use true to author minimal partial-override files (so, e.g.,
+        /// editing Milk does not emit "HasSellableAspect": false or 0 for every unset field).
+        /// </summary>
+        public static string ToJSON<T>(T t, bool omitNulls = false)
         {
             Initialize();
-            return ToJSONInternal(typeof(T), t, "");
+            return ToJSONInternal(typeof(T), t, "", omitNulls);
         }
 
-        private static string ToJSONInternal(Type type, object t, string prefix)
+        private static string ToJSONInternal(Type type, object t, string prefix, bool omitNulls = false)
         {
             try
             {
@@ -592,7 +601,7 @@ namespace TinyJson
                     {
                         return "null";
                     }
-                    return JsonInternalArray(t, prefix);
+                    return JsonInternalArray(t, prefix, omitNulls);
                 }
                 else if (type == typeof(int?))
                 {
@@ -669,7 +678,7 @@ namespace TinyJson
                         for (int i = 0; i < fieldVal.Count; i++)
                         {
                             object o = fieldVal[i];
-                            join += "\n" + subPrefix + ToJSONInternal(subType, o, subPrefix);
+                            join += "\n" + subPrefix + ToJSONInternal(subType, o, subPrefix, omitNulls);
                             if (i < fieldVal.Count - 1)
                                 join += ",";
                         }
@@ -716,18 +725,28 @@ namespace TinyJson
                         if (fieldInfo.IsPrivate && !fieldInfo.TryGetAttribute<SerializeField>(out _))
                             continue;
 
+                        object fieldValue = fieldInfo.GetValue(t);
+
                         if (fieldInfo.FieldType.GetInterfaces().Contains(typeof(IFlexibleField)))
                         {
+                            if (omitNulls && IsEmptyFlexible(fieldValue))
+                                continue;
                             if (index > 0)
                             {
                                 s += ",";
                             }
-                            s += ((IFlexibleField)fieldInfo.GetValue(t)).ToJSON(subPrefix);
+                            s += ((IFlexibleField)fieldValue).ToJSON(subPrefix);
                             index++;
                         }
                         else
                         {
-                            string value = ToJSONInternal(fieldInfo.FieldType, fieldInfo.GetValue(t), subPrefix);
+                            if (omitNulls && ShouldOmit(fieldValue))
+                                continue;
+
+                            string value = ToJSONInternal(fieldInfo.FieldType, fieldValue, subPrefix, omitNulls);
+                            if (omitNulls && value == "{}")
+                                continue; // non-null object whose fields were all omitted
+
                             if (index++ > 0)
                             {
                                 s += ",";
@@ -738,8 +757,14 @@ namespace TinyJson
                     }
                     foreach (PropertyInfo property in PUBLIC_PROPERTY_INFOS)
                     {
-                        APILogger.LogWarning($"Property {property.Name}");
-                        string value = ToJSONInternal(property.PropertyType, property.GetValue(t), subPrefix);
+                        object propValue = property.GetValue(t);
+                        if (omitNulls && ShouldOmit(propValue))
+                            continue;
+
+                        string value = ToJSONInternal(property.PropertyType, propValue, subPrefix, omitNulls);
+                        if (omitNulls && value == "{}")
+                            continue;
+
                         if (index++ > 0)
                         {
                             s += ",";
@@ -804,18 +829,18 @@ namespace TinyJson
             return depth * 1000 + indexOf;
         }
 
-        private static string JsonInternalArray(object t, string prefix)
+        private static string JsonInternalArray(object t, string prefix, bool omitNulls = false)
         {
             Array array = (Array)t;
             if (array != null)
             {
                 Type elementType = array.GetType().GetElementType();
-                        
+
                 string s = "";
                 s += "[";
                 for (var j = 0; j < array.Length; j++)
                 {
-                    s += ToJSONInternal(elementType, array.GetValue(j), prefix + "\t");
+                    s += ToJSONInternal(elementType, array.GetValue(j), prefix + "\t", omitNulls);
                     if (j < array.Length - 1)
                         s += ",\n" + prefix + "\t";
                 }
@@ -831,6 +856,55 @@ namespace TinyJson
             {
                 return "[]";
             }
+        }
+
+        /// <summary>
+        /// True when a field should be skipped under omitNulls: null (also covers unset
+        /// Nullable&lt;T&gt;, whose boxed form is null), empty string, empty localised field, or
+        /// empty array/list.
+        /// </summary>
+        private static bool ShouldOmit(object value)
+        {
+            if (value == null)
+                return true;
+            if (value is string s)
+                return s.Length == 0;
+            if (value is IFlexibleField)
+                return IsEmptyFlexible(value);
+            if (value is IEnumerable enumerable && !(value is string))
+            {
+                foreach (object _ in enumerable)
+                    return false;
+                return true;
+            }
+            return false;
+        }
+
+        private static bool IsEmptyFlexible(object value)
+        {
+            if (value == null)
+                return true;
+            if (value is LocalizableField localizable)
+                return !localizable.GetTranslations().Any();
+            return false;
+        }
+
+        private static string EscapeString(string value)
+        {
+            StringBuilder sb = new StringBuilder(value.Length + 2);
+            foreach (char c in value)
+            {
+                switch (c)
+                {
+                    case '"': sb.Append("\\\""); break;
+                    case '\\': sb.Append("\\\\"); break;
+                    case '\n': sb.Append("\\n"); break;
+                    case '\r': sb.Append("\\r"); break;
+                    case '\t': sb.Append("\\t"); break;
+                    default: sb.Append(c); break;
+                }
+            }
+            return sb.ToString();
         }
     }
 }
