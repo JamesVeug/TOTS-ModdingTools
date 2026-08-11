@@ -54,9 +54,17 @@ public static class PrefabFactory
         GameObject square = new GameObject("Square");
         square.transform.SetParent(artRoot.transform);
 
-        float pixelsPerUnit = image.pixelsPerUnit;
-        float visualHeight = (image.rect.height / pixelsPerUnit) * scale.y;
-        square.transform.transform.localPosition = new Vector3(0, visualHeight/2f, 0);
+        if (image != null)
+        {
+            float pixelsPerUnit = image.pixelsPerUnit;
+            float visualHeight = (image.rect.height / pixelsPerUnit) * scale.y;
+            square.transform.transform.localPosition = new Vector3(0, visualHeight/2f, 0);
+        }
+        else
+        {
+            Debug.LogError("No image found to assign prefab for : " + itemType.name);
+        }
+        
         
         
         
