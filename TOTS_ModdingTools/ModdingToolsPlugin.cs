@@ -188,8 +188,8 @@ internal class ModdingToolsPlugin : BaseUnityPlugin
 
         if (Configs.ExportGameToJSON)
         {
-                ExportAllFiles();
-            }
+            ExportAllFiles();
+        }
 
         Instance.Logger.LogInfo($"Done");
     }
