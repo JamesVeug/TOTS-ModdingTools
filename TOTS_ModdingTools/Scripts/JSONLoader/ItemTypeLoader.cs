@@ -271,15 +271,6 @@ public class ItemTypeLoader
             ImportExportUtils.ApplyValueNoNull(ref aspect.m_ClubXPQuality, ref d.ClubXPQuality, toAspect, "ItemTypes", "ClubXPQuality");
             ImportExportUtils.ApplyValueNoNull(ref aspect.m_IsAchievement, ref d.IsAchievement, toAspect, "ItemTypes", "IsAchievement");
             ImportExportUtils.ApplyValueNoNull(ref aspect.m_SeasonAvailabilities, ref d.SeasonAvailabilities, toAspect, "ItemTypes", "SeasonAvailabilities");
-
-            // if (toAspect)
-            // {
-            //     aspect.m_SeasonAvailabilities = d.SeasonAvailabilities.Select(a=>new SeasonAvailability(a, true)).ToList();
-            // }
-            // else
-            // {
-            //     d.SeasonAvailabilities = aspect.m_SeasonAvailabilities.Where(a=>a.m_Available).Select(a=>a.m_Season).ToArray();
-            // }
         }
     }
 

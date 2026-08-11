@@ -21,6 +21,19 @@ public class SeasonAvailabilitiesSerializer : JSONSerializer<ShireDateTimeConsta
     }
 }
 
+public class SeasonAvailabilitySerializer : JSONSerializer<ShireDateTimeConstants.Season, SeasonAvailability>, JSONSerializer<SeasonAvailability, ShireDateTimeConstants.Season>
+{
+    public SeasonAvailability Convert(ShireDateTimeConstants.Season from)
+    {
+        return new SeasonAvailability(from, true);
+    }
+
+    public ShireDateTimeConstants.Season Convert(SeasonAvailability from)
+    {
+        return from.m_Season;
+    }
+}
+
 public class TraitSerializer : JSONSerializer<string, Trait>, JSONSerializer<Trait, string>
 {
     public Trait Convert(string from)
