@@ -87,6 +87,7 @@
     <Target Name="Deploy" AfterTargets="Build">
         <ItemGroup>
             <Assembly Include="$(OutputPath)\$(AssemblyName).dll" />
+            <Assembly Include="$(OutputPath)\$(AssemblyName).pdb" />
             <Assets Include="Assets/*.*" />
             <Examples Include="Examples/**/*.*" />
             <Scripts Include="Scripts/*.*" />
