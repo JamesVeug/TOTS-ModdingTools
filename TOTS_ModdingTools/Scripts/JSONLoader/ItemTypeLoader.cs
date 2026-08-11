@@ -464,7 +464,15 @@ public class ItemTypeLoader
                 string json = JSONParser.ToJSON(data);
                 File.WriteAllText(file, json);
             }
+
+            // Exporting a whole set allocates transient readable textures; reclaim native memory
+            // between sets so peak GPU/native usage stays bounded during a large export.
+            UnityEngine.Resources.UnloadUnusedAssets();
+            GC.Collect();
         }
+
+        UnityEngine.Resources.UnloadUnusedAssets();
+        GC.Collect();
     }
 }
 

@@ -188,9 +188,9 @@ internal class ModdingToolsPlugin : BaseUnityPlugin
 
         if (Configs.ExportGameToJSON)
         {
-            ExportAllFiles();
-        }
-        
+                ExportAllFiles();
+            }
+
         Instance.Logger.LogInfo($"Done");
     }
 
@@ -235,14 +235,24 @@ internal class ModdingToolsPlugin : BaseUnityPlugin
     {
         ImportExportUtils.SetDebugPath("");
         CreateExportDirectory();
-        
+
         APILogger.LogInfo($"Exporting all files to {ExportPath}... Grab a coffee... this will take a long time!");
 
-        CustomisationColorLoader.ExportAll();
-        ExportArticy.Export();
-        JSONSchemaGenerator.GenerateAndExport();
-        ShopStockLoader.ExportAll();
-        ItemTypeLoader.ExportAll(); 
+        try
+        {
+            CustomisationColorLoader.ExportAll();
+            ExportArticy.Export();
+            JSONSchemaGenerator.GenerateAndExport();
+            ShopStockLoader.ExportAll();
+            ItemTypeLoader.ExportAll();
+        }
+        finally
+        {
+            // Export allocates many transient readable textures. Ensure native/GPU memory is
+            // reclaimed even if a step throws part-way through.
+            Resources.UnloadUnusedAssets();
+            GC.Collect();
+        }
     }
     private static void CreateExportDirectory()
     {

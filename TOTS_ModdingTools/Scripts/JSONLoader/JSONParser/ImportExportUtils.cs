@@ -865,40 +865,60 @@ public static partial class ImportExportUtils
             return ExportTexture(texture2D, path);
         }
 
+        // Wrapper around the game's native texture; destroying it below only frees this wrapper,
+        // not the game asset it points at.
         Texture2D converted = Texture2D.CreateExternalTexture(
             texture.width,
             texture.height,
             TextureFormat.RGBA32,
             false, false,
             texture.GetNativeTexturePtr());
-        return ExportTexture(converted, path);
+        string result = ExportTexture(converted, path);
+        UnityEngine.Object.DestroyImmediate(converted);
+        return result;
     }
-    
+
     private static string ExportSprite(Sprite sprite, string path)
     {
         Texture2D texture = sprite.texture;
+        bool createdReadableCopy = false;
         if (!texture.isReadable)
         {
             texture = GetReadableTexture2D(texture);
+            createdReadableCopy = true;
         }
-        
-        
+
+
         Rect rect = sprite.textureRect;
         Texture2D newTexture = new Texture2D((int)rect.width, (int)rect.height, TextureFormat.RGBA32, false, false);
         Color[] pixels = texture.GetPixels((int)rect.xMin, (int)rect.yMin, (int)rect.width, (int)rect.height);
         newTexture.SetPixels(pixels);
         newTexture.Apply();
-        return ExportTexture(newTexture, path);
+        // newTexture is CPU-readable, so ExportTexture won't make a second copy of it.
+        string result = ExportTexture(newTexture, path);
+
+        // Destroy the copies we allocated; never destroy the game's original sprite.texture.
+        UnityEngine.Object.DestroyImmediate(newTexture);
+        if (createdReadableCopy)
+        {
+            UnityEngine.Object.DestroyImmediate(texture);
+        }
+
+        return result;
     }
 
     private static string ExportTexture(Texture2D texture, string path)
     {
+        // Don't reassign 'texture' - callers may pass a live game asset we must not destroy.
+        Texture2D readable = texture;
+        bool createdCopy = false;
         if (!texture.isReadable)
         {
-            texture = GetReadableTexture2D(texture);
+            readable = GetReadableTexture2D(texture);
+            createdCopy = true;
         }
 
-        byte[] bytes = texture.EncodeToPNG();
+        byte[] bytes = readable.EncodeToPNG();
         if (bytes == null)
         {
             Error("Failed to turn into bytes??");
@@ -916,6 +936,13 @@ public static partial class ImportExportUtils
         }
 
         File.WriteAllBytes(path, bytes);
+
+        // Only free the readable copy we created here; leave the passed-in texture alone.
+        if (createdCopy)
+        {
+            UnityEngine.Object.DestroyImmediate(readable);
+        }
+
         return Path.GetFileName(path);
     }
 
