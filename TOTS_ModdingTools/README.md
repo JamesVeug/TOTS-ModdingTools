@@ -2,9 +2,14 @@
 
 Welcome to the unofficial modding tools for Tales of the Shire!
 
+
+![alt text](https://github.com/JamesVeug/TOTS-ModdingTools/blob/main/Github/Settings.png?raw=true "Custom Keybindings")
+
+![alt text](https://github.com/JamesVeug/TOTS-ModdingTools/blob/main/Github/Editor.png?raw=true) "TOTS Editor")
+
 This mod provides tools for you to
 - Extract data/images from the game
-- Modify parts of the game using .json files
+- Modify parts of the game using .json files (Using the Editor)
 - Add new things to the game.
 
 Supports
@@ -14,6 +19,12 @@ Supports
 - Adding/modifying things for villagers to sell
 - Adding/modifying eye/hair color
 - Adding audio to dialogue (ie: When characters talk!)
+
+## Editor
+
+The modding tools include an executable "TOTS Editor.exe" that can edit the game while it's running.
+
+> NOTE: This is early days so has some hick-ups but should work!
 
 
 ## 1. How to install

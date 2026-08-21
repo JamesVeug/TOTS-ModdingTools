@@ -13,7 +13,7 @@
         <AssemblyName>TOTS_Editor</AssemblyName>
         <RootNamespace>TOTS_Editor</RootNamespace>
         <Description>GUI for creating and editing Tales of the Shire mod items without writing JSON.</Description>
-        <Version>0.1.0</Version>
+        <Version>0.3.0</Version>
         <!-- We reference a net48 assembly (ModdingTools.dll) and Unity assemblies from a net8
              project. These emit "processor architecture mismatch"/"conflicts" warnings that are
              benign here because everything is resolved at runtime from the game install. -->
