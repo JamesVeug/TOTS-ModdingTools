@@ -12,6 +12,8 @@ namespace TOTS_Editor.Services;
 public sealed class ItemCatalog
 {
     public SortedSet<string> ItemNames { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Item Name -> English DisplayName, for showing a friendly label beside an id picker.</summary>
+    public Dictionary<string, string> ItemDisplayNames { get; } = new(StringComparer.OrdinalIgnoreCase);
     public SortedSet<string> ShopOwnerIds { get; } = new(StringComparer.OrdinalIgnoreCase);
     public SortedSet<string> TraderIds { get; } = new(StringComparer.OrdinalIgnoreCase);
     public SortedSet<string> CategoryTraits { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -33,16 +35,18 @@ public sealed class ItemCatalog
         public readonly long WriteTicks;
         public readonly long Length;
         public readonly string ItemName;         // item file's Name, or a shop file's ItemName
+        public readonly string DisplayName;      // item file's English DisplayName
         public readonly string OwnerId;          // shop files, or an item's BuyableAspect.ShopOwnerID
         public readonly string TraderId;         // item files (BuyableAspect.TraderID)
         public readonly string CategoryTrait;    // item files (BuyableAspect.CategoryTrait)
         public readonly string[] Inventories;    // item files (StorageAspect valid/default inventories)
 
-        public CacheEntry(long writeTicks, long length, string itemName, string ownerId, string traderId, string categoryTrait, string[] inventories)
+        public CacheEntry(long writeTicks, long length, string itemName, string displayName, string ownerId, string traderId, string categoryTrait, string[] inventories)
         {
             WriteTicks = writeTicks;
             Length = length;
             ItemName = itemName;
+            DisplayName = displayName;
             OwnerId = ownerId;
             TraderId = traderId;
             CategoryTrait = categoryTrait;
@@ -66,6 +70,10 @@ public sealed class ItemCatalog
         {
             CacheEntry entry = GetOrParse(file, isShop: false);
             Add(ItemNames, entry.ItemName);
+            if (!string.IsNullOrWhiteSpace(entry.ItemName) && !string.IsNullOrWhiteSpace(entry.DisplayName))
+            {
+                ItemDisplayNames[entry.ItemName.Trim()] = entry.DisplayName.Trim();
+            }
             Add(ShopOwnerIds, entry.OwnerId);
             Add(TraderIds, entry.TraderId);
             Add(CategoryTraits, entry.CategoryTrait);
@@ -112,6 +120,7 @@ public sealed class ItemCatalog
         }
 
         string itemName = null;
+        string displayName = null;
         string ownerId = null;
         string traderId = null;
         string categoryTrait = null;
@@ -128,6 +137,7 @@ public sealed class ItemCatalog
             {
                 ItemTypeData data = File.ReadAllText(file).FromJson<ItemTypeData>();
                 itemName = data?.Name;
+                displayName = EnglishOf(data?.DisplayName);
                 if (data?.BuyableAspect != null)
                 {
                     ownerId = data.BuyableAspect.ShopOwnerID;
@@ -146,9 +156,25 @@ public sealed class ItemCatalog
             // don't retry the parse until the file changes.
         }
 
-        var fresh = new CacheEntry(writeTicks, length, itemName, ownerId, traderId, categoryTrait, inventories);
+        var fresh = new CacheEntry(writeTicks, length, itemName, displayName, ownerId, traderId, categoryTrait, inventories);
         _cache[file] = fresh;
         return fresh;
+    }
+
+    private static string EnglishOf(LocalizableField field)
+    {
+        if (field == null)
+        {
+            return null;
+        }
+        foreach (KeyValuePair<UnityEngine.SystemLanguage, string> kv in field.GetTranslations())
+        {
+            if (LocalizableField.LanguageToCode(kv.Key) == "en")
+            {
+                return kv.Value;
+            }
+        }
+        return null;
     }
 
     private static string[] CollectInventories(StorageAspectData storage)

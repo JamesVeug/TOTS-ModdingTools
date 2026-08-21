@@ -113,4 +113,27 @@ public static class SpriteResolver
             return null;
         }
     }
+
+    /// <summary>
+    /// Resolve to a small square thumbnail (the same recursive plugins-tree search the game uses), or
+    /// null. Used for list icons where a filename may live anywhere under plugins, not just beside the
+    /// JSON.
+    /// </summary>
+    public static Image ResolveThumbnail(string value, int size)
+    {
+        using Image full = Resolve(value);
+        if (full == null)
+        {
+            return null;
+        }
+        // Preserve aspect ratio (letterbox into the square) so tall/wide icons aren't stretched.
+        float scale = Math.Min((float)size / full.Width, (float)size / full.Height);
+        int w = Math.Max(1, (int)Math.Round(full.Width * scale));
+        int h = Math.Max(1, (int)Math.Round(full.Height * scale));
+        var bmp = new Bitmap(size, size);
+        using Graphics g = Graphics.FromImage(bmp);
+        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+        g.DrawImage(full, (size - w) / 2, (size - h) / 2, w, h);
+        return bmp;
+    }
 }

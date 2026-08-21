@@ -25,6 +25,7 @@ public sealed class MainForm : Form
 
     private string _activeCategory = Categories[0];
     private string _appliedModFolder;
+    private IEditorHostView _currentView;
 
     public MainForm()
     {
@@ -64,7 +65,9 @@ public sealed class MainForm : Form
         _modFolderBox.Leave += (_, _) => OnModFolderChanged();
         var browseMod = new Button { Text = "Browse...", AutoSize = true, Margin = new Padding(0, 2, 0, 2) };
         browseMod.Click += (_, _) => BrowseModFolder();
-        header.Controls.Add(Line(new Label { Text = "Mod folder:", AutoSize = true, Margin = new Padding(0, 6, 6, 0) }, _modFolderBox, browseMod));
+        var openMod = new Button { Text = "Open in Explorer", AutoSize = true, Margin = new Padding(0, 2, 0, 2) };
+        openMod.Click += (_, _) => OpenModFolder();
+        header.Controls.Add(Line(new Label { Text = "Mod folder:", AutoSize = true, Margin = new Padding(0, 6, 6, 0) }, _modFolderBox, browseMod, openMod));
 
         root.Controls.Add(header, 0, 0);
 
@@ -92,8 +95,22 @@ public sealed class MainForm : Form
         Controls.Add(root);
     }
 
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (_currentView != null && !_currentView.ConfirmClose())
+        {
+            e.Cancel = true;
+            return;
+        }
+        base.OnFormClosing(e);
+    }
+
     private void SetCategory(string category)
     {
+        if (_currentView != null && !_currentView.ConfirmClose())
+        {
+            return;
+        }
         _activeCategory = category;
         Render();
     }
@@ -115,6 +132,7 @@ public sealed class MainForm : Form
         _content.Controls.Clear();
         if (!exportsReady)
         {
+            _currentView = null;
             _content.Controls.Add(new ExportRequiredView(_exported, OnRechecked));
             return;
         }
@@ -124,6 +142,7 @@ public sealed class MainForm : Form
             "Shops" => new ShopsView(_catalog, ModFolder(), RebuildCatalog),
             _ => new ItemsView(_catalog, ModFolder(), _exported, RebuildCatalog),
         };
+        _currentView = view as IEditorHostView;
         _content.Controls.Add(view);
     }
 
@@ -137,6 +156,10 @@ public sealed class MainForm : Form
 
     private void ChangeGameFolder()
     {
+        if (_currentView != null && !_currentView.ConfirmClose())
+        {
+            return;
+        }
         using var dlg = new FolderBrowserDialog { Description = "Select the Tales of the Shire install folder (contains TotS.exe)" };
         if (dlg.ShowDialog(this) == DialogResult.OK)
         {
@@ -169,6 +192,24 @@ public sealed class MainForm : Form
         }
     }
 
+    private void OpenModFolder()
+    {
+        string folder = ModFolder();
+        if (string.IsNullOrWhiteSpace(folder))
+        {
+            return;
+        }
+        try
+        {
+            Directory.CreateDirectory(folder); // make sure there's something to open
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = folder, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "Couldn't open the folder:\n" + ex.Message, "Open in Explorer", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
     private void OnModFolderChanged()
     {
         // Leave fires whenever focus moves off the textbox - including re-activating the app after
@@ -177,6 +218,12 @@ public sealed class MainForm : Form
         string folder = ModFolder();
         if (string.Equals(folder, _appliedModFolder, StringComparison.OrdinalIgnoreCase))
         {
+            return;
+        }
+        // Changing the mod folder rebuilds the whole view, discarding the open editor - guard it.
+        if (_currentView != null && !_currentView.ConfirmClose())
+        {
+            _modFolderBox.Text = _appliedModFolder;
             return;
         }
         _appliedModFolder = folder;

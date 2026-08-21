@@ -3,8 +3,34 @@ using System.Windows.Forms;
 
 namespace TOTS_Editor.Forms;
 
+/// <summary>
+/// A content view that hosts an editor which may have unsaved edits. The shell calls
+/// <see cref="ConfirmClose"/> before it swaps the view away (category switch, mod-folder change,
+/// window close) so the user gets a chance to save or keep editing.
+/// </summary>
+internal interface IEditorHostView
+{
+    /// <summary>
+    /// Returns true if it's OK to navigate away (nothing dirty, saved, or the user chose to discard);
+    /// false to cancel the navigation and stay on the current editor.
+    /// </summary>
+    bool ConfirmClose();
+}
+
 internal static class UiHelpers
 {
+    /// <summary>
+    /// Prompt for unsaved changes. Yes = save, No = discard, Cancel = stay. Callers map Yes to their
+    /// own Save (and honour its success/failure).
+    /// </summary>
+    public static DialogResult AskSaveDiscardCancel(IWin32Window owner)
+    {
+        return MessageBox.Show(owner,
+            "You have unsaved changes. Save them before continuing?",
+            "Unsaved changes", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning);
+    }
+
+
     public static Control LabeledRow(string label, Control editor, int labelWidth = 150)
     {
         var p = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, WrapContents = false, Margin = new Padding(2) };
@@ -55,15 +81,24 @@ internal static class UiHelpers
                 return null;
             }
             using var src = Image.FromStream(new MemoryStream(File.ReadAllBytes(path)));
-            var bmp = new Bitmap(size, size);
-            using var g = Graphics.FromImage(bmp);
-            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-            g.DrawImage(src, 0, 0, size, size);
-            return bmp;
+            return FitSquare(src, size);
         }
         catch
         {
             return null;
         }
+    }
+
+    /// <summary>Scale an image to fit a square of <paramref name="size"/> px, preserving aspect ratio (letterboxed, centered).</summary>
+    public static Bitmap FitSquare(Image src, int size)
+    {
+        float scale = Math.Min((float)size / src.Width, (float)size / src.Height);
+        int w = Math.Max(1, (int)Math.Round(src.Width * scale));
+        int h = Math.Max(1, (int)Math.Round(src.Height * scale));
+        var bmp = new Bitmap(size, size); // transparent canvas
+        using var g = Graphics.FromImage(bmp);
+        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+        g.DrawImage(src, (size - w) / 2, (size - h) / 2, w, h);
+        return bmp;
     }
 }

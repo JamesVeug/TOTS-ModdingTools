@@ -10,19 +10,25 @@ namespace TOTS_Editor.Forms;
 /// with their editor shown inline on the right, plus "New Item" which clones an existing .json
 /// template and renames it.
 /// </summary>
-public sealed class ItemsView : UserControl
+public sealed class ItemsView : UserControl, IEditorHostView
 {
     private readonly ItemCatalog _catalog;
     private readonly string _modFolder;
     private readonly ExportedData _exported;
     private readonly Action _onChanged;
 
+    private readonly TextBox _search = new() { Dock = DockStyle.Fill, PlaceholderText = "Search items…" };
     private readonly FlowLayoutPanel _list = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
     private readonly Panel _editorHost = new() { Dock = DockStyle.Fill };
     private readonly Label _empty = new() { Dock = DockStyle.Fill, Text = "No item selected.\n\nSelect an item on the left, or click \"New Item\".", TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.Gray };
     private readonly Button _saveButton = new() { Text = "Save item", AutoSize = true, Enabled = false };
+    private readonly Button _duplicateButton = new() { Text = "Duplicate", AutoSize = true, Enabled = false };
+    private readonly Button _resetButton = new() { Text = "Reset to default", AutoSize = true, Enabled = false };
+    private readonly Button _deleteButton = new() { Text = "Delete", AutoSize = true, Enabled = false };
     private readonly Label _status = new() { AutoSize = true, ForeColor = Color.Gray, Padding = new Padding(8, 8, 0, 0) };
+    private readonly Label _warnings = new() { AutoSize = true, ForeColor = Color.Firebrick, Padding = new Padding(8, 4, 8, 2), Visible = false };
 
+    private readonly List<(Button button, string key)> _rows = new();
     private readonly ToolTip _tips = new();
     private ItemEditorPanel _current;
     private string _currentPath;
@@ -41,23 +47,44 @@ public sealed class ItemsView : UserControl
 
     private void Build()
     {
-        var newButton = new Button { Text = "＋  New Item", Dock = DockStyle.Top, Height = 36 };
+        var newButton = new Button { Text = "＋  New Item", Dock = DockStyle.Fill, Height = 34 };
         newButton.Click += (_, _) => NewItem();
+        var overrideButton = new Button { Text = "Override game item…", Dock = DockStyle.Fill, Height = 30 };
+        overrideButton.Click += (_, _) => OverrideItem();
+        _search.TextChanged += (_, _) => ApplyFilter();
 
-        var left = new Panel { Dock = DockStyle.Left, Width = 240 };
-        left.Controls.Add(_list);
-        left.Controls.Add(newButton);
+        // New / Override / search / list stacked unambiguously (docking order in a plain Panel is fiddly).
+        var left = new TableLayoutPanel { Dock = DockStyle.Left, Width = 240, ColumnCount = 1, RowCount = 4 };
+        left.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        left.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        left.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        left.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        left.Controls.Add(newButton, 0, 0);
+        left.Controls.Add(overrideButton, 0, 1);
+        left.Controls.Add(_search, 0, 2);
+        left.Controls.Add(_list, 0, 3);
 
-        var saveBar = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.LeftToRight };
+        var saveBar = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false };
         _saveButton.Click += (_, _) => Save();
+        _duplicateButton.Click += (_, _) => DuplicateCurrent();
+        _resetButton.Click += (_, _) => ResetToDefault();
+        _deleteButton.Click += (_, _) => DeleteCurrent();
         saveBar.Controls.Add(_saveButton);
+        saveBar.Controls.Add(_duplicateButton);
+        saveBar.Controls.Add(_resetButton);
+        saveBar.Controls.Add(_deleteButton);
         saveBar.Controls.Add(_status);
+
+        // Warnings sit just above the save bar; both stacked at the bottom of the right pane.
+        var bottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
+        bottom.Controls.Add(_warnings);
+        bottom.Controls.Add(saveBar);
 
         _editorHost.Controls.Add(_empty);
 
         var right = new Panel { Dock = DockStyle.Fill };
         right.Controls.Add(_editorHost);
-        right.Controls.Add(saveBar);
+        right.Controls.Add(bottom);
 
         var splitter = new Splitter { Dock = DockStyle.Left, Width = 4 };
 
@@ -82,6 +109,7 @@ public sealed class ItemsView : UserControl
     private void RefreshListCore()
     {
         _list.Controls.Clear();
+        _rows.Clear();
         _selectedButton = null;
 
         if (string.IsNullOrWhiteSpace(_modFolder) || !Directory.Exists(_modFolder))
@@ -106,13 +134,40 @@ public sealed class ItemsView : UserControl
 
         foreach (string file in files)
         {
-            _list.Controls.Add(BuildItemButton(file));
+            Button b = BuildItemButton(file);
+            string key = (b.Text + " " + UiHelpers.RelativeTo(_modFolder, file)).ToLowerInvariant();
+            _rows.Add((b, key));
+            _list.Controls.Add(b);
         }
 
-        // Auto-select the first item so the editor isn't empty on open.
-        if (_current == null && _list.Controls.Count > 0 && _list.Controls[0] is Button first && first.Tag is string)
+        ApplyFilter();
+
+        // Auto-select the first visible item so the editor isn't empty on open.
+        if (_current == null)
         {
-            SelectItem(first);
+            Button first = _rows.FirstOrDefault(r => r.button.Visible).button;
+            if (first != null)
+            {
+                SelectItem(first);
+            }
+        }
+    }
+
+    /// <summary>Show only the items whose name or path matches the search box (visibility only - no re-parse).</summary>
+    private void ApplyFilter()
+    {
+        string q = _search.Text.Trim().ToLowerInvariant();
+        _list.SuspendLayout();
+        try
+        {
+            foreach ((Button button, string key) in _rows)
+            {
+                button.Visible = q.Length == 0 || key.Contains(q);
+            }
+        }
+        finally
+        {
+            _list.ResumeLayout(true);
         }
     }
 
@@ -174,11 +229,36 @@ public sealed class ItemsView : UserControl
                 return img;
             }
         }
-        return null;
+        // Not beside the JSON or in the export dir - fall back to the recursive plugins-tree search the
+        // game itself uses (e.g. Milk's AutoGeneratedIcon lives elsewhere under plugins).
+        return SpriteResolver.ResolveThumbnail(iconName, 28);
+    }
+
+    /// <summary>Guard navigating away from a dirty editor. See <see cref="IEditorHostView"/>.</summary>
+    public bool ConfirmClose()
+    {
+        if (_current == null || !_current.IsDirty)
+        {
+            return true;
+        }
+        switch (UiHelpers.AskSaveDiscardCancel(this))
+        {
+            case DialogResult.Yes:
+                return Save();        // stay put if the save fails (e.g. missing name)
+            case DialogResult.No:
+                _current.MarkClean(); // discard: drop the baseline so a later reselect won't re-prompt
+                return true;
+            default:
+                return false;         // Cancel - keep editing
+        }
     }
 
     private void SelectItem(Button button)
     {
+        if (!ConfirmClose())
+        {
+            return;
+        }
         string path = (string)button.Tag;
         try
         {
@@ -204,11 +284,17 @@ public sealed class ItemsView : UserControl
         try
         {
             _editorHost.Controls.Clear();
-            _current = new ItemEditorPanel(_catalog, item, isEdit, defaults);
+            // Imported images are copied next to the item's file (new items -> the mod-folder root).
+            string imageDir = path != null ? Path.GetDirectoryName(path) : _modFolder;
+            _current = new ItemEditorPanel(_catalog, item, isEdit, defaults, imageDir);
             _currentPath = path;
             _editorHost.Controls.Add(_current);
             _saveButton.Enabled = true;
+            _duplicateButton.Enabled = true;
+            _resetButton.Enabled = defaults != null; // only meaningful when the item has a game default
+            _deleteButton.Enabled = true;
             _status.Text = "";
+            ShowWarnings(null);
         }
         finally
         {
@@ -229,18 +315,18 @@ public sealed class ItemsView : UserControl
         button.Font = new Font(button.Font, FontStyle.Bold);
     }
 
-    private void Save()
+    private bool Save()
     {
         if (_current == null)
         {
-            return;
+            return true;
         }
         _current.Commit();
         string name = _current.ItemName;
         if (string.IsNullOrWhiteSpace(name))
         {
             MessageBox.Show(this, "Name is required.", "Missing name", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return;
+            return false;
         }
 
         // Save back to the item's own folder (it may live in a mod subfolder); only brand-new
@@ -261,18 +347,128 @@ public sealed class ItemsView : UserControl
         catch (Exception ex)
         {
             MessageBox.Show(this, "Failed to save:\n" + ex.Message, "Save error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            return;
+            return false;
         }
 
         _currentPath = path;
+        _current.MarkClean(); // baseline is now the saved state - the reselect below won't re-prompt
         _status.Text = "Saved " + Path.GetFileName(path);
+        List<string> warnings = Validation.ValidateItem(_current.Item, _catalog, path, _modFolder);
+        _onChanged?.Invoke();
+        RefreshList();
+        ReselectByPath(path);
+        ShowWarnings(warnings); // after reselect - ShowEditor clears warnings, so set them last
+        return true;
+    }
+
+    private void ShowWarnings(List<string> warnings)
+    {
+        if (warnings == null || warnings.Count == 0)
+        {
+            _warnings.Visible = false;
+            _warnings.Text = "";
+            return;
+        }
+        _warnings.Text = "⚠ " + string.Join(Environment.NewLine + "⚠ ", warnings);
+        _warnings.Visible = true;
+    }
+
+    /// <summary>Save the current (edited) item under a new name as an independent copy and open it.</summary>
+    private void DuplicateCurrent()
+    {
+        if (_current == null)
+        {
+            return;
+        }
+        _current.Commit();
+        string baseName = string.IsNullOrWhiteSpace(_current.ItemName) ? "New_Item" : _current.ItemName;
+        string name = Prompt.Text(this, "Duplicate item", "Name for the copy (unique id):", baseName + "_Copy");
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+        name = name.Trim();
+
+        // Round-trip through JSON so the copy is a fully independent object graph.
+        ItemTypeData clone = JSONParser.ToJSON(_current.Item, omitNulls: true).FromJson<ItemTypeData>();
+        clone.Name = name;
+
+        string dir = _currentPath != null ? Path.GetDirectoryName(_currentPath) : _modFolder;
+        string path = ResolveItemPath(name, dir);
+        if (path == null)
+        {
+            return;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllText(path, JSONParser.ToJSON(clone, omitNulls: true));
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "Failed to duplicate:\n" + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return;
+        }
+
+        // The original's unsaved edits now live in the copy; drop them so switching doesn't re-prompt.
+        _current.MarkClean();
+        _status.Text = "Duplicated to " + Path.GetFileName(path);
         _onChanged?.Invoke();
         RefreshList();
         ReselectByPath(path);
     }
 
+    /// <summary>Permanently delete the selected item's file after confirmation.</summary>
+    private void DeleteCurrent()
+    {
+        if (_current == null)
+        {
+            return;
+        }
+        string name = _current.ItemName;
+        string label = string.IsNullOrWhiteSpace(name) ? "this item" : "\"" + name + "\"";
+        string detail = _currentPath != null ? "\n\nThis permanently deletes:\n" + Path.GetFileName(_currentPath) : "";
+        if (MessageBox.Show(this, "Delete " + label + "?" + detail, "Delete item",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+        {
+            return;
+        }
+
+        if (_currentPath != null && File.Exists(_currentPath))
+        {
+            try
+            {
+                File.Delete(_currentPath);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Couldn't delete the file:\n" + ex.Message, "Delete error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+        }
+
+        // Drop the editor without a save prompt - deletion is intentional.
+        _current = null;
+        _currentPath = null;
+        _editorHost.Controls.Clear();
+        _editorHost.Controls.Add(_empty);
+        _saveButton.Enabled = false;
+        _duplicateButton.Enabled = false;
+        _resetButton.Enabled = false;
+        _deleteButton.Enabled = false;
+        ShowWarnings(null);
+        _onChanged?.Invoke();
+        RefreshList();
+        _status.Text = "Deleted " + label;
+    }
+
     private void NewItem()
     {
+        if (!ConfirmClose())
+        {
+            return;
+        }
         string templatesDir = _exported?.ItemsDir != null && Directory.Exists(_exported.ItemsDir) ? _exported.ItemsDir : _modFolder;
         using var dlg = new OpenFileDialog
         {
@@ -304,17 +500,17 @@ public sealed class ItemsView : UserControl
         }
 
         template.Name = name.Trim();
-        string path = Path.Combine(_modFolder, template.Name + "_itemType.json");
-        if (File.Exists(path) &&
-            MessageBox.Show(this, "An item named that already exists. Overwrite?", "Exists", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+        string path = ResolveItemPath(template.Name, _modFolder);
+        if (path == null)
         {
             return;
         }
 
         try
         {
-            Directory.CreateDirectory(_modFolder);
-            CopyReferencedIcons(template, Path.GetDirectoryName(dlg.FileName), _modFolder);
+            string targetDir = Path.GetDirectoryName(path);
+            Directory.CreateDirectory(targetDir);
+            CopyReferencedIcons(template, Path.GetDirectoryName(dlg.FileName), targetDir);
             File.WriteAllText(path, JSONParser.ToJSON(template, omitNulls: true));
         }
         catch (Exception ex)
@@ -328,6 +524,105 @@ public sealed class ItemsView : UserControl
         ReselectByPath(path);
     }
 
+    /// <summary>
+    /// Pick a game item from the exported defaults and start a partial-override for it: a minimal file
+    /// carrying only Name + Guid so every field inherits the game value until the modder overrides it.
+    /// If an override for that item already exists in the mod folder, open it instead.
+    /// </summary>
+    private void OverrideItem()
+    {
+        if (!ConfirmClose())
+        {
+            return;
+        }
+        (ItemTypeData data, string path)? pick = OverrideItemPicker.Pick(this, _exported);
+        if (pick == null)
+        {
+            return;
+        }
+        ItemTypeData def = pick.Value.data;
+
+        string existing = FindItemFileByName(def.Name);
+        if (existing != null)
+        {
+            RefreshList();
+            ReselectByPath(existing);
+            _status.Text = "Editing existing override of " + def.Name;
+            return;
+        }
+
+        // Start from a full copy of the game item's data so its aspects show enabled (an empty stub
+        // would look as if the item has no aspects). def stays as the read-only "Default:" source.
+        ItemTypeData item = CloneItem(def);
+
+        ShowEditor(item, null, isEdit: false, def);
+        ClearListSelection();
+        _status.Text = "New override of " + def.Name + " — Save to write it into your mod folder.";
+    }
+
+    /// <summary>
+    /// Clear every override on the current item, resetting it to the game default. Writes a minimal
+    /// Name + Guid file (so it overrides nothing) when the item has an exported default.
+    /// </summary>
+    private void ResetToDefault()
+    {
+        if (_current == null)
+        {
+            return;
+        }
+        _current.Commit();
+        ItemTypeData def = _exported?.GetDefaultItem(_current.Item);
+        if (def == null)
+        {
+            MessageBox.Show(this, "This item has no game default to reset to.", "No default", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        string name = _current.Item.Name;
+        if (MessageBox.Show(this, $"Clear all overrides for \"{name}\" and reset it to the game default?",
+                "Reset to default", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+        {
+            return;
+        }
+
+        // Replace the current overrides with a full copy of the game item's data (aspects populated),
+        // not an empty stub - "reset to default" should look like the default, not an empty item.
+        ItemTypeData item = CloneItem(def);
+
+        ShowEditor(item, _currentPath, isEdit: true, def);
+        if (Save())
+        {
+            _status.Text = "Reset " + name + " to the game default.";
+        }
+    }
+
+    /// <summary>Deep-copy an item via a JSON round-trip so editing it never mutates the cached default.</summary>
+    private static ItemTypeData CloneItem(ItemTypeData source)
+    {
+        ItemTypeData clone = JSONParser.ToJSON(source, omitNulls: false).FromJson<ItemTypeData>();
+        // A full dump writes HasXAspect:false for aspects the game item doesn't actually have. Normalise
+        // those (no aspect data) back to "untouched" (null) so their Override toggles start OFF instead
+        // of writing spurious removals.
+        foreach (var pair in ItemEditorPanel.GetAspectPairs())
+        {
+            if (pair.data.GetValue(clone) == null)
+            {
+                pair.has.SetValue(clone, (bool?)null);
+            }
+        }
+        return clone;
+    }
+
+    private void ClearListSelection()
+    {
+        if (_selectedButton != null)
+        {
+            _selectedButton.BackColor = SystemColors.Control;
+            _selectedButton.Font = new Font(_selectedButton.Font, FontStyle.Regular);
+            _selectedButton = null;
+        }
+    }
+
     private void ReselectByPath(string path)
     {
         foreach (Control c in _list.Controls)
@@ -338,6 +633,49 @@ public sealed class ItemsView : UserControl
                 return;
             }
         }
+    }
+
+    /// <summary>
+    /// Decide where to write a new/duplicated item, checking the WHOLE mod folder (not just the root)
+    /// for an existing file of that name so we never silently create a second item the game would also
+    /// load. If one exists anywhere the user is asked to overwrite it in place; returns the chosen path,
+    /// or null if they declined.
+    /// </summary>
+    private string ResolveItemPath(string name, string defaultDir)
+    {
+        string existing = FindItemFileByName(name);
+        if (existing != null)
+        {
+            string where = UiHelpers.RelativeTo(_modFolder, existing);
+            if (MessageBox.Show(this, $"An item named \"{name}\" already exists at:\n{where}\n\nOverwrite it?",
+                    "Item exists", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            {
+                return null;
+            }
+            return existing; // overwrite in place rather than create a duplicate elsewhere
+        }
+        return Path.Combine(defaultDir, name + "_itemType.json");
+    }
+
+    /// <summary>An authored item file with this name anywhere in the mod folder (skips reference dumps), or null.</summary>
+    private string FindItemFileByName(string name)
+    {
+        string wanted = name + "_itemType.json";
+        try
+        {
+            foreach (string f in Directory.EnumerateFiles(_modFolder, "*_itemType.json", SearchOption.AllDirectories))
+            {
+                if (!UiHelpers.IsReferenceDump(f) && string.Equals(Path.GetFileName(f), wanted, StringComparison.OrdinalIgnoreCase))
+                {
+                    return f;
+                }
+            }
+        }
+        catch
+        {
+            // best-effort - if we can't scan, fall back to a root path
+        }
+        return null;
     }
 
     private static void CopyReferencedIcons(ItemTypeData item, string fromDir, string toDir)

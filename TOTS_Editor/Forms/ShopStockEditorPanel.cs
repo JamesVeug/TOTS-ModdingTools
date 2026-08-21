@@ -1,4 +1,5 @@
 using System.Windows.Forms;
+using TinyJson;
 using TOTS_Editor.Services;
 
 namespace TOTS_Editor.Forms;
@@ -14,11 +15,13 @@ public sealed class ShopStockEditorPanel : UserControl
 
     private readonly ComboBox _ownerBox = new() { Width = 300, DropDownStyle = ComboBoxStyle.DropDown };
     private readonly ComboBox _itemBox = new() { Width = 300, DropDownStyle = ComboBoxStyle.DropDown };
+    private readonly Label _itemDisplayLabel = new() { AutoSize = true, ForeColor = System.Drawing.Color.Gray, Padding = new System.Windows.Forms.Padding(6, 6, 0, 0) };
     private readonly ListBox _tierList = new() { Width = 130, Dock = DockStyle.Left };
     private readonly Panel _host = new() { Dock = DockStyle.Fill, AutoScroll = true };
 
     private readonly List<ItemData> _tiers = new();
     private readonly List<ReflectionFieldEditor> _editors = new();
+    private string _baseline;
 
     public ShopStockData Data => _data;
     public string OwnerId => _ownerBox.Text.Trim();
@@ -30,7 +33,21 @@ public sealed class ShopStockEditorPanel : UserControl
         _data = data;
         Dock = DockStyle.Fill;
         Build();
+        _baseline = SnapshotJson();
     }
+
+    /// <summary>The JSON that Save would write right now (control values committed into the DTO).</summary>
+    private string SnapshotJson()
+    {
+        Commit();
+        return JSONParser.ToJSON(_data, omitNulls: true);
+    }
+
+    /// <summary>True when the current control values would change the file vs. the last load/save.</summary>
+    public bool IsDirty => !string.Equals(SnapshotJson(), _baseline, StringComparison.Ordinal);
+
+    /// <summary>Reset the dirty baseline to the current state (call after a successful Save).</summary>
+    public void MarkClean() => _baseline = SnapshotJson();
 
     private void Build()
     {
@@ -47,7 +64,15 @@ public sealed class ShopStockEditorPanel : UserControl
 
         var header = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, Dock = DockStyle.Top, Padding = new Padding(8) };
         header.Controls.Add(UiHelpers.LabeledRow("Shop owner id", _ownerBox, 120));
-        header.Controls.Add(UiHelpers.LabeledRow("Item sold", _itemBox, 120));
+
+        var itemRow = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, WrapContents = false, Margin = new Padding(2) };
+        itemRow.Controls.Add(new Label { Text = "Item sold", Width = 120, TextAlign = System.Drawing.ContentAlignment.MiddleLeft, AutoSize = false });
+        itemRow.Controls.Add(_itemBox);
+        itemRow.Controls.Add(_itemDisplayLabel);
+        header.Controls.Add(itemRow);
+
+        _itemBox.TextChanged += (_, _) => UpdateItemDisplay();
+        UpdateItemDisplay();
 
         var tierButtons = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true };
         var addTier = new Button { Text = "Add tier", AutoSize = true };
@@ -95,6 +120,14 @@ public sealed class ShopStockEditorPanel : UserControl
         _data.OwnerID = OwnerId;
         _data.ItemName = ItemName;
         _data.Items = _tiers.ToArray();
+    }
+
+    private void UpdateItemDisplay()
+    {
+        string name = _itemBox.Text.Trim();
+        _itemDisplayLabel.Text = name.Length > 0 && _catalog.ItemDisplayNames.TryGetValue(name, out string dn) && !string.IsNullOrWhiteSpace(dn)
+            ? "→ " + dn
+            : "";
     }
 
     private static ItemData NewTier() => new()

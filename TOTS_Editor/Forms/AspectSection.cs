@@ -20,12 +20,13 @@ internal sealed class AspectSection
     private readonly bool _originalHadData;
 
     private readonly CheckBox _enable;
+    private readonly CheckBox _override; // null when the item has no game default for this aspect
     private readonly Panel _body;
     private readonly ReflectionFieldEditor _editor;
 
     public Control Control { get; }
 
-    public AspectSection(object owner, FieldInfo has, FieldInfo data, ItemCatalog catalog, bool isEdit, object defaults = null, bool? defaultEnabled = null)
+    public AspectSection(object owner, FieldInfo has, FieldInfo data, ItemCatalog catalog, bool isEdit, object defaults = null, bool? defaultEnabled = null, string imageDir = null)
     {
         _owner = owner;
         _has = has;
@@ -41,7 +42,7 @@ internal sealed class AspectSection
             data.SetValue(owner, dataObj);
         }
 
-        _editor = new ReflectionFieldEditor(dataObj, catalog, defaults: defaults);
+        _editor = new ReflectionFieldEditor(dataObj, catalog, defaults: defaults, imageImportDir: imageDir);
 
         bool enabledInit = _originalHas == true || (_originalHas == null && _originalHadData);
 
@@ -62,14 +63,25 @@ internal sealed class AspectSection
         _editor.Control.Dock = DockStyle.None;
         _editor.Control.Margin = new Padding(0);
         _body.Controls.Add(_editor.Control);
-        _enable.CheckedChanged += (_, _) => _body.Visible = _enable.Checked;
 
-        // The "Enable X Aspect" toggle gets the same default affordance as the fields: a reset button
-        // to the game's default state, plus live colouring (yellow when it differs from the default,
-        // grey when it matches). Only when there is an exported default to compare against.
         Control top = _enable;
         if (defaultEnabled.HasValue)
         {
+            // The item has game default data, so this aspect can be overridden. The "Override" toggle
+            // governs whether ANYTHING is written for the aspect: off -> omitted from the file, so it
+            // inherits the game data unchanged; on -> the "Enable" state is written (enabled writes the
+            // aspect data, disabled writes an explicit removal), overriding the game either way.
+            // Initially on when the loaded file already touched this aspect (a Has flag or aspect data).
+            bool overrideInit = _originalHas.HasValue || _originalHadData;
+            _override = new CheckBox
+            {
+                Text = "Override",
+                Checked = overrideInit,
+                AutoSize = true,
+                Font = new Font(Control.DefaultFont, FontStyle.Bold),
+                Margin = new Padding(2, 6, 12, 2),
+            };
+
             var resetButton = new Button
             {
                 Text = "Default: " + (defaultEnabled.Value ? "On" : "Off"),
@@ -80,15 +92,23 @@ internal sealed class AspectSection
 
             void RefreshToggle()
             {
-                _enable.ForeColor = _enable.Checked == defaultEnabled.Value
+                bool overriding = _override.Checked;
+                // When not overriding, the Enable toggle and its data are irrelevant - disable them.
+                _enable.Enabled = overriding;
+                resetButton.Enabled = overriding;
+                _body.Visible = overriding && _enable.Checked;
+
+                _override.ForeColor = overriding
+                    ? ReflectionFieldEditor.DiffersFromDefaultColor
+                    : ReflectionFieldEditor.SameAsDefaultColor;
+                _enable.ForeColor = !overriding || _enable.Checked == defaultEnabled.Value
                     ? ReflectionFieldEditor.SameAsDefaultColor
                     : ReflectionFieldEditor.DiffersFromDefaultColor;
-                // Enabled -> the aspect writes data (not stripped) -> subdued reset button; disabled ->
-                // nothing (or just a removal flag) is written -> prominent button inviting a reset.
                 ReflectionFieldEditor.StyleDefaultButton(resetButton, subdued: _enable.Checked);
             }
 
             resetButton.Click += (_, _) => { _enable.Checked = defaultEnabled.Value; RefreshToggle(); };
+            _override.CheckedChanged += (_, _) => RefreshToggle();
             _enable.CheckedChanged += (_, _) => RefreshToggle();
             RefreshToggle();
 
@@ -100,9 +120,15 @@ internal sealed class AspectSection
                 WrapContents = false,
                 Margin = new Padding(0),
             };
+            toggleRow.Controls.Add(_override);
             toggleRow.Controls.Add(_enable);
             toggleRow.Controls.Add(resetButton);
             top = toggleRow;
+        }
+        else
+        {
+            // No game default: the Enable toggle directly controls the aspect (legacy behaviour).
+            _enable.CheckedChanged += (_, _) => _body.Visible = _enable.Checked;
         }
 
         var container = new FlowLayoutPanel
@@ -123,6 +149,33 @@ internal sealed class AspectSection
     /// <summary>Write the section's state back onto the owning DTO.</summary>
     public void CommitTo()
     {
+        // Overridable aspect (item has game defaults): the Override toggle decides whether we write.
+        if (_override != null)
+        {
+            if (!_override.Checked)
+            {
+                // Not overriding -> omit the aspect entirely so it inherits the game data.
+                _has.SetValue(_owner, (bool?)null);
+                _data.SetValue(_owner, null);
+                return;
+            }
+
+            if (_enable.Checked)
+            {
+                _editor.Commit();
+                // Preserve the minimal "data without a Has flag" style when the file used it.
+                _has.SetValue(_owner, (_originalHas == null && _originalHadData) ? (bool?)null : (bool?)true);
+            }
+            else
+            {
+                // Overriding but disabled -> explicit removal of the game's aspect.
+                _has.SetValue(_owner, (bool?)false);
+                _data.SetValue(_owner, null);
+            }
+            return;
+        }
+
+        // No game default: the Enable toggle alone controls the aspect (legacy behaviour).
         if (_enable.Checked)
         {
             _editor.Commit();

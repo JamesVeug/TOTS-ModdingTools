@@ -16,36 +16,54 @@ public sealed class ItemEditorPanel : UserControl
     private readonly ItemTypeData _item;
     private readonly bool _isEdit;
     private readonly ItemTypeData _defaults;
+    private readonly string _imageDir;
 
     private readonly TextBox _nameBox = new() { Width = 360 };
-    private readonly TextBox _displayNameBox = new() { Width = 360 };
-    private readonly TextBox _descriptionBox = new() { Width = 360, Multiline = true, Height = 48, ScrollBars = ScrollBars.Vertical };
+    private LocalizedFieldEditor _displayNameEditor;
+    private LocalizedFieldEditor _descriptionEditor;
     private readonly List<AspectSection> _sections = new();
+    private string _baseline;
 
     public ItemTypeData Item => _item;
     public string ItemName => _nameBox.Text.Trim();
 
-    public ItemEditorPanel(ItemCatalog catalog, ItemTypeData item, bool isEdit, ItemTypeData defaults = null)
+    public ItemEditorPanel(ItemCatalog catalog, ItemTypeData item, bool isEdit, ItemTypeData defaults = null, string imageDir = null)
     {
         _catalog = catalog;
         _item = item;
         _isEdit = isEdit;
         _defaults = defaults;
+        _imageDir = imageDir;
         Dock = DockStyle.Fill;
         Build();
+        _baseline = SnapshotJson();
     }
+
+    /// <summary>The JSON that Save would write right now (control values committed into the DTO).</summary>
+    private string SnapshotJson()
+    {
+        Commit();
+        return JSONParser.ToJSON(_item, omitNulls: true);
+    }
+
+    /// <summary>True when the current control values would change the file vs. the last load/save.</summary>
+    public bool IsDirty => !string.Equals(SnapshotJson(), _baseline, StringComparison.Ordinal);
+
+    /// <summary>Reset the dirty baseline to the current state (call after a successful Save).</summary>
+    public void MarkClean() => _baseline = SnapshotJson();
 
     private void Build()
     {
         var body = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoScroll = true, WrapContents = false, Dock = DockStyle.Fill, Padding = new Padding(8) };
 
+        _displayNameEditor = new LocalizedFieldEditor(_item.DisplayName, "displayName");
+        _descriptionEditor = new LocalizedFieldEditor(_item.Description, "description", multiline: true);
+
         body.Controls.Add(UiHelpers.LabeledRow("Name (unique id)", _nameBox));
-        body.Controls.Add(UiHelpers.LabeledRow("Display Name (EN)", _displayNameBox));
-        body.Controls.Add(UiHelpers.LabeledRow("Description (EN)", _descriptionBox));
+        body.Controls.Add(LabeledBlock("Display Name", _displayNameEditor.Control));
+        body.Controls.Add(LabeledBlock("Description", _descriptionEditor.Control));
 
         _nameBox.Text = _item.Name ?? "";
-        _displayNameBox.Text = GetEnglish(_item.DisplayName);
-        _descriptionBox.Text = GetEnglish(_item.Description);
 
         foreach ((FieldInfo has, FieldInfo data) in GetAspectPairs())
         {
@@ -57,7 +75,7 @@ public sealed class ItemEditorPanel : UserControl
             bool? defaultEnabled = _defaults == null
                 ? (bool?)null
                 : (bool?)has.GetValue(_defaults) == true || aspectDefaults != null;
-            var section = new AspectSection(_item, has, data, _catalog, _isEdit, aspectDefaults, defaultEnabled);
+            var section = new AspectSection(_item, has, data, _catalog, _isEdit, aspectDefaults, defaultEnabled, _imageDir);
             _sections.Add(section);
             body.Controls.Add(section.Control);
         }
@@ -69,8 +87,8 @@ public sealed class ItemEditorPanel : UserControl
     public void Commit()
     {
         _item.Name = ItemName;
-        SetEnglish(ref _item.DisplayName, "displayName", _displayNameBox.Text);
-        SetEnglish(ref _item.Description, "description", _descriptionBox.Text);
+        _displayNameEditor.Apply(ref _item.DisplayName);
+        _descriptionEditor.Apply(ref _item.Description);
         foreach (AspectSection section in _sections)
         {
             section.CommitTo();
@@ -107,12 +125,12 @@ public sealed class ItemEditorPanel : UserControl
         return "";
     }
 
-    internal static void SetEnglish(ref LocalizableField field, string englishFieldName, string value)
+    /// <summary>A bold caption above a (possibly multi-row) editor control.</summary>
+    private static Control LabeledBlock(string caption, Control editor)
     {
-        field ??= new LocalizableField(englishFieldName);
-        if (!string.IsNullOrEmpty(value))
-        {
-            field.SetValueWithLanguageCode("en", value);
-        }
+        var panel = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = new Padding(2, 4, 2, 6) };
+        panel.Controls.Add(new Label { Text = caption, AutoSize = true, Font = new System.Drawing.Font(DefaultFont, System.Drawing.FontStyle.Bold) });
+        panel.Controls.Add(editor);
+        return panel;
     }
 }

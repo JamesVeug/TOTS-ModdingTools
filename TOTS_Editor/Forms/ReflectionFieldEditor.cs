@@ -29,12 +29,19 @@ public sealed class ReflectionFieldEditor
     /// </summary>
     private readonly object _defaults;
 
+    /// <summary>
+    /// Directory an imported image is copied into so the game can find it (the item's own folder),
+    /// or null to just record the chosen file name without copying. Threaded down into nested editors.
+    /// </summary>
+    private readonly string _imageDir;
+
     public Control Control { get; }
 
-    public ReflectionFieldEditor(object target, ItemCatalog catalog, ISet<string> skip = null, object defaults = null)
+    public ReflectionFieldEditor(object target, ItemCatalog catalog, ISet<string> skip = null, object defaults = null, string imageImportDir = null)
     {
         _catalog = catalog;
         _defaults = defaults;
+        _imageDir = imageImportDir;
         Control = BuildContainer(target, target.GetType(), skip);
     }
 
@@ -91,6 +98,11 @@ public sealed class ReflectionFieldEditor
             }
             if (IsSimple(element))
             {
+                // RGB float[] fields get a colour swatch + picker instead of raw numbers.
+                if (element == typeof(float) && IsColorField(field.Name))
+                {
+                    return LabeledRow(field.Name, BuildColorPicker(target, field));
+                }
                 // string[] fields that pick from a known set (e.g. ValidInventories) get a checklist
                 // instead of a raw multiline box.
                 IReadOnlyCollection<string> arraySuggestions = element == typeof(string) ? ArraySuggestionsFor(field.Name) : null;
@@ -210,6 +222,9 @@ public sealed class ReflectionFieldEditor
         // too costly to run on every character.
         tb.Leave += (_, _) => UpdatePreview();
 
+        var browse = new Button { Text = "Browse…", AutoSize = true, Margin = new Padding(6, 0, 0, 0) };
+        browse.Click += (_, _) => BrowseForImage(tb, UpdatePreview);
+
         _committers.Add(() => field.SetValue(target, tb.Text));
 
         var panel = new FlowLayoutPanel
@@ -221,14 +236,80 @@ public sealed class ReflectionFieldEditor
             Margin = new Padding(0),
         };
         panel.Controls.Add(tb);
+        panel.Controls.Add(browse);
         panel.Controls.Add(preview);
         panel.Controls.Add(note);
         return panel;
     }
 
+    /// <summary>
+    /// Pick a PNG/JPG visually instead of typing its name. The game finds an icon by a recursive
+    /// search under the plugins tree, so a file already under plugins is referenced by name as-is;
+    /// one from elsewhere is copied into the item's folder (<see cref="_imageDir"/>, falling back to
+    /// the plugins root) so the game can find it. The field is set to the file name either way.
+    /// </summary>
+    private void BrowseForImage(TextBox tb, Action updatePreview)
+    {
+        string startDir = _imageDir != null && Directory.Exists(_imageDir) ? _imageDir : GamePaths.PluginsDir;
+        using var dlg = new OpenFileDialog
+        {
+            Title = "Choose an image",
+            Filter = "Images (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg|All files (*.*)|*.*",
+            InitialDirectory = Directory.Exists(startDir ?? "") ? startDir : null,
+        };
+        if (dlg.ShowDialog() != DialogResult.OK)
+        {
+            return;
+        }
+
+        string picked = dlg.FileName;
+        string fileName = Path.GetFileName(picked);
+        string dest = _imageDir ?? GamePaths.PluginsDir;
+
+        if (dest != null && !IsUnderPlugins(picked))
+        {
+            try
+            {
+                Directory.CreateDirectory(dest);
+                string target = Path.Combine(dest, fileName);
+                if (!File.Exists(target))
+                {
+                    File.Copy(picked, target);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Couldn't copy the image into the mod folder:\n" + ex.Message,
+                    "Image import", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        tb.Text = fileName;
+        updatePreview();
+    }
+
+    private static bool IsUnderPlugins(string path)
+    {
+        string plugins = GamePaths.PluginsDir;
+        if (plugins == null)
+        {
+            return false;
+        }
+        try
+        {
+            string full = Path.GetFullPath(path);
+            string root = Path.GetFullPath(plugins).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            return full.StartsWith(root, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private Control BuildStringChecklist(object target, FieldInfo field, IReadOnlyCollection<string> suggestions)
     {
-        var list = new CheckedListBox { Width = 260, Height = 110, CheckOnClick = true };
+        var list = new CheckedListBox { Width = 300, CheckOnClick = true, IntegralHeight = false };
 
         var current = (field.GetValue(target) as Array)?.Cast<object>()
             .Select(o => o?.ToString())
@@ -255,26 +336,48 @@ public sealed class ReflectionFieldEditor
             }
         }
 
+        SizeChecklist(list);
         _committers.Add(() => field.SetValue(target, list.CheckedItems.Cast<string>().ToArray()));
         return list;
     }
 
-    /// <summary>Known-value suggestions for a single-string field, or null to keep a plain text box.</summary>
-    private IReadOnlyCollection<string> SuggestionsFor(string fieldName)
+    /// <summary>Grow a checklist to show its items (up to a cap), instead of a fixed 3-row window.</summary>
+    private static void SizeChecklist(CheckedListBox list)
     {
-        if (_catalog == null)
+        int visible = Math.Min(Math.Max(list.Items.Count, 4), 14);
+        list.Height = visible * list.ItemHeight + 6;
+    }
+
+    /// <summary>Known-value suggestions for a single-string field, or null to keep a plain text box.</summary>
+    private IReadOnlyCollection<string> SuggestionsFor(string fieldName) => ReferenceSuggestions(fieldName, _catalog);
+
+    /// <summary>
+    /// The field names that reference another item by its Name. Shared by the single-field editor and
+    /// the grid columns so recipe ingredients etc. get the same item picker, and by validation.
+    /// </summary>
+    internal static readonly HashSet<string> ItemNameRefFields = new(StringComparer.Ordinal)
+    {
+        "SeedItem", "PlantToGrow", "HarvestItemType", "HarvestedItemType",
+        "ForageableItem", "FinishedProduct", "Recipe",
+    };
+
+    /// <summary>
+    /// Known-value suggestions for a reference string field, given a catalog, or null for a plain box.
+    /// Static so both the top-level field editor and the grid columns (and validation) can reuse it.
+    /// </summary>
+    internal static IReadOnlyCollection<string> ReferenceSuggestions(string fieldName, ItemCatalog catalog)
+    {
+        if (catalog == null)
         {
             return null;
         }
         return fieldName switch
         {
-            "ShopOwnerID" => _catalog.ShopOwnerIds,
-            "TraderID" => _catalog.TraderIds,
-            "CategoryTrait" => _catalog.CategoryTraits,
-            "DefaultInventory" => _catalog.Inventories,
-            // Fields that point at another item by its name.
-            "SeedItem" or "PlantToGrow" or "HarvestItemType" or "HarvestedItemType"
-                or "ForageableItem" or "FinishedProduct" or "Recipe" => _catalog.ItemNames,
+            "ShopOwnerID" => catalog.ShopOwnerIds,
+            "TraderID" => catalog.TraderIds,
+            "CategoryTrait" => catalog.CategoryTraits,
+            "DefaultInventory" => catalog.Inventories,
+            _ when ItemNameRefFields.Contains(fieldName) => catalog.ItemNames,
             _ => null,
         };
     }
@@ -292,33 +395,14 @@ public sealed class ReflectionFieldEditor
     private Control BuildLocalized(object target, FieldInfo field)
     {
         var value = field.GetValue(target) as LocalizableField;
-        string english = "";
-        if (value != null)
-        {
-            foreach (var kv in value.GetTranslations())
-            {
-                if (LocalizableField.LanguageToCode(kv.Key) == "en")
-                {
-                    english = kv.Value;
-                }
-            }
-        }
-
-        var tb = new TextBox { Width = 360, Text = english };
+        var editor = new LocalizedFieldEditor(value, field.Name);
         _committers.Add(() =>
         {
-            var lf = field.GetValue(target) as LocalizableField;
-            if (lf == null)
-            {
-                lf = new LocalizableField(field.Name);
-                field.SetValue(target, lf);
-            }
-            if (!string.IsNullOrEmpty(tb.Text))
-            {
-                lf.SetValueWithLanguageCode("en", tb.Text);
-            }
+            LocalizableField lf = field.GetValue(target) as LocalizableField;
+            editor.Apply(ref lf);
+            field.SetValue(target, lf);
         });
-        return tb;
+        return editor.Control;
     }
 
     private SimpleEditor BuildEnum(object target, FieldInfo field, Type enumType)
@@ -378,7 +462,7 @@ public sealed class ReflectionFieldEditor
     private SimpleEditor BuildText(object target, FieldInfo field, Type core, bool isNullable)
     {
         object v = field.GetValue(target);
-        var tb = new TextBox { Width = 160, Text = v == null ? "" : System.Convert.ToString(v, CultureInfo.InvariantCulture) };
+        var tb = new TextBox { Width = 140, Text = v == null ? "" : System.Convert.ToString(v, CultureInfo.InvariantCulture) };
         _committers.Add(() =>
         {
             string t = tb.Text.Trim();
@@ -389,9 +473,49 @@ public sealed class ReflectionFieldEditor
             }
             field.SetValue(target, System.Convert.ChangeType(t, core, CultureInfo.InvariantCulture));
         });
+
+        // Small up/down steppers beside the box. Integers step by 1; floating-point types by 0.1.
+        decimal step = (core == typeof(float) || core == typeof(double) || core == typeof(decimal)) ? 0.1m : 1m;
+        void Nudge(int dir)
+        {
+            decimal cur = 0m;
+            string t = tb.Text.Trim();
+            if (t.Length > 0 && !decimal.TryParse(t, NumberStyles.Any, CultureInfo.InvariantCulture, out cur))
+            {
+                return; // don't stomp partial/invalid input
+            }
+            decimal next = cur + dir * step;
+            if (IsUnsigned(core) && next < 0)
+            {
+                next = 0;
+            }
+            try
+            {
+                object converted = System.Convert.ChangeType(next, core, CultureInfo.InvariantCulture);
+                tb.Text = System.Convert.ToString(converted, CultureInfo.InvariantCulture);
+            }
+            catch
+            {
+                // out of range for the type - leave as-is
+            }
+        }
+
+        var up = new Button { Text = "▲", Width = 22, Height = 12, Margin = new Padding(0), Padding = new Padding(0), FlatStyle = FlatStyle.Flat, TabStop = false, Font = new System.Drawing.Font("Segoe UI", 5f) };
+        var down = new Button { Text = "▼", Width = 22, Height = 12, Margin = new Padding(0), Padding = new Padding(0), FlatStyle = FlatStyle.Flat, TabStop = false, Font = new System.Drawing.Font("Segoe UI", 5f) };
+        up.Click += (_, _) => Nudge(+1);
+        down.Click += (_, _) => Nudge(-1);
+        var spin = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new Padding(2, 0, 0, 0), Padding = new Padding(0) };
+        spin.Controls.Add(up);
+        spin.Controls.Add(down);
+
+        tb.Margin = new Padding(0);
+        var panel = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new Padding(0) };
+        panel.Controls.Add(tb);
+        panel.Controls.Add(spin);
+
         return new SimpleEditor
         {
-            Control = tb,
+            Control = panel,
             Read = () =>
             {
                 string t = tb.Text.Trim();
@@ -407,9 +531,12 @@ public sealed class ReflectionFieldEditor
         };
     }
 
+    private static bool IsUnsigned(Type t) =>
+        t == typeof(byte) || t == typeof(ushort) || t == typeof(uint) || t == typeof(ulong);
+
     private Control BuildEnumArray(object target, FieldInfo field, Type element)
     {
-        var list = new CheckedListBox { Width = 260, Height = 90, CheckOnClick = true };
+        var list = new CheckedListBox { Width = 260, CheckOnClick = true, IntegralHeight = false };
         list.Items.AddRange(Enum.GetNames(element));
         var current = field.GetValue(target) as Array;
         if (current != null)
@@ -423,6 +550,7 @@ public sealed class ReflectionFieldEditor
                 }
             }
         }
+        SizeChecklist(list);
         _committers.Add(() =>
         {
             var checkedItems = list.CheckedItems.Cast<string>().ToArray();
@@ -474,9 +602,70 @@ public sealed class ReflectionFieldEditor
         return tb;
     }
 
+    /// <summary>Float[] fields that represent an RGB(A) colour and should use a colour picker.</summary>
+    private static bool IsColorField(string fieldName) =>
+        fieldName == "PrimaryChunkRGB" || fieldName == "SecondaryChunkRGB";
+
+    /// <summary>
+    /// A colour swatch that opens the system colour picker for an RGB float[] field (values 0..1).
+    /// Preserves a 4th alpha component if the source array had one.
+    /// </summary>
+    private Control BuildColorPicker(object target, FieldInfo field)
+    {
+        float[] rgb = (field.GetValue(target) as float[]) ?? Array.Empty<float>();
+        System.Drawing.Color color = ColorFromFloats(rgb);
+        bool hasAlpha = rgb.Length >= 4;
+
+        var swatch = new System.Windows.Forms.Panel
+        {
+            Width = 48,
+            Height = 24,
+            BorderStyle = BorderStyle.FixedSingle,
+            BackColor = color,
+            Cursor = Cursors.Hand,
+            Margin = new Padding(0, 1, 6, 1),
+        };
+        var hint = new Label { AutoSize = true, ForeColor = System.Drawing.SystemColors.GrayText, Margin = new Padding(0, 5, 0, 0) };
+
+        void UpdateHint() => hint.Text = $"R {color.R}  G {color.G}  B {color.B}";
+        UpdateHint();
+
+        void Pick()
+        {
+            using var dlg = new ColorDialog { Color = color, FullOpen = true, AnyColor = true };
+            if (dlg.ShowDialog() == DialogResult.OK)
+            {
+                color = dlg.Color;
+                swatch.BackColor = color;
+                UpdateHint();
+            }
+        }
+        swatch.Click += (_, _) => Pick();
+
+        _committers.Add(() => field.SetValue(target, FloatsFromColor(color, hasAlpha)));
+
+        var panel = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false, Margin = new Padding(0) };
+        panel.Controls.Add(swatch);
+        panel.Controls.Add(hint);
+        return panel;
+    }
+
+    private static System.Drawing.Color ColorFromFloats(float[] rgb)
+    {
+        int C(int i) => rgb.Length > i ? (int)Math.Round(Math.Clamp(rgb[i], 0f, 1f) * 255f) : 0;
+        return rgb.Length >= 3
+            ? System.Drawing.Color.FromArgb(rgb.Length >= 4 ? C(3) : 255, C(0), C(1), C(2))
+            : System.Drawing.Color.Black;
+    }
+
+    private static float[] FloatsFromColor(System.Drawing.Color c, bool withAlpha) =>
+        withAlpha
+            ? new[] { c.R / 255f, c.G / 255f, c.B / 255f, c.A / 255f }
+            : new[] { c.R / 255f, c.G / 255f, c.B / 255f };
+
     private Control BuildDtoArray(object target, FieldInfo field, Type element)
     {
-        var grid = new ArrayGridEditor(element);
+        var grid = new ArrayGridEditor(element, _catalog);
         grid.Load(field.GetValue(target) as Array);
         _committers.Add(() => field.SetValue(target, grid.BuildArray()));
         return grid.Control;
@@ -486,23 +675,74 @@ public sealed class ReflectionFieldEditor
     {
         Type type = field.FieldType;
         object value = field.GetValue(target);
+        bool hadValue = value != null;
         if (value == null)
         {
-            // Auto-instantiate so sub-fields are editable; the writer drops it again if left empty.
             value = Activator.CreateInstance(type);
+            ApplyNestedDefaults(value);
             field.SetValue(target, value);
         }
 
-        var group = new GroupBox { Text = Humanize(field.Name), AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(6), Margin = new Padding(3, 6, 3, 6) };
         object nestedDefaults = _defaults != null ? field.GetValue(_defaults) : null;
-        var nested = new ReflectionFieldEditor(value, _catalog, defaults: nestedDefaults);
-        _committers.Add(nested.Commit);
-        // Don't dock: a Top-docked child inside an AutoSize GroupBox collapses to zero width and the
-        // nested fields never render. Let the GroupBox size to the editor's preferred size.
+        var nested = new ReflectionFieldEditor(value, _catalog, defaults: nestedDefaults, imageImportDir: _imageDir);
+
+        // A nested object is optional: the "Include" checkbox decides whether it's written at all
+        // (unchecked -> the field is null, so it's omitted). Starts checked only if the loaded item
+        // actually had this object.
+        var include = new CheckBox
+        {
+            Text = "Include " + Humanize(field.Name),
+            Checked = hadValue,
+            AutoSize = true,
+            Font = new System.Drawing.Font(Control.DefaultFont, System.Drawing.FontStyle.Bold),
+            Margin = new Padding(2, 4, 2, 2),
+        };
+
+        var body = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Visible = hadValue, Padding = new Padding(12, 2, 2, 4) };
+        // Don't dock inside an AutoSize container - a Top-docked child collapses to zero width. Let the
+        // flow layout size to the editor's preferred size (this also avoids the old GroupBox clipping).
         nested.Control.Dock = DockStyle.None;
-        nested.Control.Location = new System.Drawing.Point(6, 18);
-        group.Controls.Add(nested.Control);
-        return group;
+        nested.Control.Margin = new Padding(0);
+        body.Controls.Add(nested.Control);
+        include.CheckedChanged += (_, _) => body.Visible = include.Checked;
+
+        _committers.Add(() =>
+        {
+            if (include.Checked)
+            {
+                nested.Commit();
+                field.SetValue(target, value);
+            }
+            else
+            {
+                field.SetValue(target, null);
+            }
+        });
+
+        var container = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.TopDown,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            WrapContents = false,
+            BorderStyle = BorderStyle.FixedSingle,
+            Padding = new Padding(6),
+            Margin = new Padding(3, 6, 3, 6),
+        };
+        container.Controls.Add(include);
+        container.Controls.Add(body);
+        return container;
+    }
+
+    /// <summary>Seed sensible defaults on a freshly-created nested object (e.g. Image Scale = 1).</summary>
+    private static void ApplyNestedDefaults(object obj)
+    {
+        FieldInfo scale = obj.GetType().GetField("ImageScale");
+        if (scale != null && scale.GetValue(obj) == null &&
+            (scale.FieldType == typeof(float?) || scale.FieldType == typeof(float)))
+        {
+            scale.SetValue(obj, 1f);
+        }
     }
 
     // ----- default ("reset to game value") affordance ---------------------------------------
