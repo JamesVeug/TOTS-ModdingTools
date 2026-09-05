@@ -185,11 +185,85 @@ public static partial class TaleManager
     {
         if (__instance.Initialized)
         {
-            // NOTE: DISABLED UNTIL I COMPLETE PARSING OF TWEE FILE
-            // NOTE: Not completed because the tots modding community is non-existent and I want to release everything
-            // AddTestDialogue();
+            LoadAllTales();
 
             LoadAllVoiceLines();
+        }
+    }
+
+    /// <summary>
+    /// Loads every *.twee file found in the plugins folder (excluding Examples/Exported), builds an
+    /// Articy package from each, wires it into Global_StartTales, and registers it with the database.
+    /// Mirrors the proven registration in <see cref="AddTestDialogue"/>.
+    /// </summary>
+    public static void LoadAllTales()
+    {
+        ArticyDatabase database = ArticyDatabase.Instance;
+        ArticyObject globalStartTales = GetArticyObject<ArticyObject>(72057598333689321UL); // Global_StartTales
+
+        List<string> taleFiles = ModdingToolsPlugin.GetFilesInPluginsFolder("*.twee");
+        APILogger.LogInfo("Loading " + taleFiles.Count + " tale (.twee) files");
+
+        foreach (string filePath in taleFiles)
+        {
+            try
+            {
+                ArticyPackage articyPackage = ArticyPackageLoader.FromTweeFile(filePath);
+                if (articyPackage == null || articyPackage.mObjects == null || articyPackage.mObjects.Count == 0)
+                {
+                    APILogger.LogError("Tale produced no objects: " + filePath);
+                    continue;
+                }
+
+                ArticyObject root = articyPackage.mObjects[0];
+
+                // Connect Global_StartTales' output pin to this tale's root input pin (mirrors AddTestDialogue).
+                IOutputPinsOwner startOwner = globalStartTales as IOutputPinsOwner;
+                IInputPinsOwner rootOwner = root as IInputPinsOwner;
+                if (startOwner != null && rootOwner != null)
+                {
+                    (startOwner.GetOutputPins()[0] as OutputPin).Connections.Add(new OutgoingConnection()
+                    {
+                        mTargetPin = (rootOwner.GetInputPins()[0] as InputPin).id,
+                        mTarget = new ArticyValueArticyObject() { objectRef = root.id }
+                    });
+                }
+                else
+                {
+                    APILogger.LogError("Could not wire tale root to Global_StartTales for: " + filePath);
+                }
+
+                // Register the package + objects with the database (mirrors AddTestDialogue).
+                if (!database.mLoadedPackages.Contains(articyPackage))
+                {
+                    database.mLoadedPackages.Add(articyPackage);
+                    if ((bool)(Object)database.mLocalization)
+                        database.mLocalization.PackageLoaded(articyPackage.name);
+                }
+
+                if (articyPackage.objectIds == null)
+                {
+                    articyPackage.objectIds = new HashSet<ulong>();
+                }
+
+                foreach (ArticyObject packageObject in articyPackage.mObjects)
+                {
+                    if (!database.loadedObjects.Contains(packageObject.Id))
+                    {
+                        database.mLiveObjects.Add(packageObject);
+                        database.loadedObjects.Add(packageObject.Id);
+                    }
+                    articyPackage.objectIds.Add(packageObject.Id);
+                }
+
+                database.forceUpdateDictionaries = true;
+                APILogger.LogInfo("Loaded tale package '" + articyPackage.name + "' with " +
+                                  articyPackage.mObjects.Count + " objects from " + filePath);
+            }
+            catch (System.Exception e)
+            {
+                APILogger.LogError("Failed to load tale '" + filePath + "': " + e);
+            }
         }
     }
 

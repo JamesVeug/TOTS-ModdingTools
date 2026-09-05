@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using ModdingTools;
 using UnityEngine;
 
+/// <summary>
+/// twinery.org file format to import into TOTS
+/// </summary>
 public class TweeFile
 {
     public string StoryTitle;
@@ -176,6 +179,17 @@ public class TweeFile
             Debug.LogError("Could not find starting passage: " + StartingPassageID);
         }
 
+        // Translate Twine-style $variables (usable/testable in Twinery) into the Articy text
+        // expressions the game understands, e.g. "$player" -> "[Player.Name]".
+        foreach (var passage in Passages)
+        {
+            passage.Message = ApplyVariableReplacements(passage.Message);
+            foreach (var option in passage.MenuOptions)
+            {
+                option.Text = ApplyVariableReplacements(option.Text);
+            }
+        }
+
         // Link menu options to passages
         foreach (var passage in Passages)
         {
@@ -197,5 +211,36 @@ public class TweeFile
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Maps Twine-style <c>$variable</c> tokens (what authors write and can preview in Twinery)
+    /// to the Articy text expressions the game resolves at runtime. Matching is case-insensitive and
+    /// word-bounded so <c>$player</c> is replaced but <c>$playerHome</c> is left untouched.
+    /// </summary>
+    private static readonly Dictionary<string, string> VariableReplacements =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "player", "[Player.Name]" },
+        };
+
+    private static string ApplyVariableReplacements(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return text;
+        }
+
+        foreach (var pair in VariableReplacements)
+        {
+            // \$player\b, case-insensitive; avoids matching longer names like $playerHome.
+            text = System.Text.RegularExpressions.Regex.Replace(
+                text,
+                @"\$" + System.Text.RegularExpressions.Regex.Escape(pair.Key) + @"\b",
+                pair.Value.Replace("$", "$$"), // protect '$' in the replacement from Regex substitution
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        }
+
+        return text;
     }
 }

@@ -10,6 +10,23 @@ using UnityEngine;
 
 public static class ArticyFactory
 {
+    /// <summary>
+    /// A connection names its destination by (target object, target pin id), and the flow player looks
+    /// through the target's *input* pins first, only falling back to its output pins if no input pin
+    /// matched. So a node whose input and output pin share an id swallows every connection aimed at its
+    /// output pin into its input pin instead — replaying its whole branch forever. Deriving both ids
+    /// from the owner keeps them distinct, stable across loads, and clear of the game's own id range.
+    /// </summary>
+    public static ulong InputPinId(ulong ownerId)
+    {
+        return ownerId * 10UL + 1UL;
+    }
+
+    public static ulong OutputPinId(ulong ownerId)
+    {
+        return ownerId * 10UL + 2UL;
+    }
+
     public static QuestRoot CreateQuestRoot(ulong id, ArticyObject parentNode, string technicalName, string trackingName, string trackingDescription, QuestType questType)
     {
         QuestRoot rootNode = ScriptableObject.CreateInstance<QuestRoot>();
@@ -26,7 +43,7 @@ public static class ArticyFactory
         {
             new InputPin()
             {
-                id = 1,
+                id = InputPinId(rootNode.id),
                 mOwner = rootNode.id,
                 mOwnerInstanceId = 0,
                 mText = new ArticyValueArticyScriptCondition()
@@ -49,7 +66,7 @@ public static class ArticyFactory
         {
             new OutputPin()
             {
-                id = 1,
+                id = OutputPinId(rootNode.id),
                 mOwner = rootNode.id,
                 mOwnerInstanceId = 0,
                 mText = new ArticyValueArticyScriptInstruction()
@@ -108,7 +125,7 @@ public static class ArticyFactory
         {
             new InputPin()
             {
-                id = 1,
+                id = InputPinId(rootNode.id),
                 mOwner = rootNode.id,
                 mOwnerInstanceId = 0,
                 mText = new ArticyValueArticyScriptCondition()
@@ -131,7 +148,7 @@ public static class ArticyFactory
         {
             new OutputPin()
             {
-                id = 1,
+                id = OutputPinId(rootNode.id),
                 mOwner = rootNode.id,
                 mOwnerInstanceId = 0,
                 mText = new ArticyValueArticyScriptInstruction()
@@ -208,7 +225,7 @@ public static class ArticyFactory
         {
             new InputPin()
             {
-                id = 1,
+                id = InputPinId(orlo.id),
                 mOwner = orlo.id,
                 mOwnerInstanceId = 0,
                 mText = new ArticyValueArticyScriptCondition()
@@ -231,7 +248,7 @@ public static class ArticyFactory
         {
             new OutputPin()
             {
-                id = 1,
+                id = OutputPinId(orlo.id),
                 mOwner = orlo.id,
                 mOwnerInstanceId = 0,
                 mText = new ArticyValueArticyScriptInstruction()
@@ -307,7 +324,113 @@ public static class ArticyFactory
         return orlo;
     }
     
-    public static QuestDialoguePrompt CreateQuestDialoguePrompt(ulong id, ArticyObject parentNode, string technicalName, string menuText, ulong triggerNPC, List<ulong> characters)
+    /// <summary>
+    /// Creates an NPCDialogueGoodbye node — the terminal "Exit" node the game recognises as the end of a
+    /// conversation. Structurally identical to <see cref="CreateNpcDialogue"/> plus the NPCDialogueGoodbye
+    /// marker feature; it has no outgoing connections.
+    /// </summary>
+    public static NPCDialogueGoodbye CreateNpcDialogueGoodbye(ulong id, ArticyObject parentNode, string technicalName, string text, string choiceText, ulong speaker, ulong emote = 0L, ulong cameraShot = 0L)
+    {
+        NPCDialogueGoodbye bye = ScriptableObject.CreateInstance<NPCDialogueGoodbye>();
+        bye.id = id;
+        bye.parentId = parentNode.id;
+        bye.technicalName = technicalName;
+        bye.childrenIds = new List<ulong>();
+        bye.children = new List<ArticyObject>();
+        bye.mSpeaker = new ArticyValueArticyObject()
+        {
+            objectRef = speaker
+        };
+        bye.mInputPins = new ArticyValueListInputPin();
+        bye.mInputPins.SetValue(new List<InputPin>()
+        {
+            new InputPin()
+            {
+                id = InputPinId(bye.id),
+                mOwner = bye.id,
+                mOwnerInstanceId = 0,
+                mText = new ArticyValueArticyScriptCondition()
+                {
+                    value = new ArticyScriptCondition() { mRawScript = "" }
+                },
+                mConnections = new ArticyValueListOutgoingConnection()
+                {
+                    value = new List<OutgoingConnection>()
+                }
+            }
+        });
+        bye.mOutputPins = new ArticyValueListOutputPin();
+        bye.mOutputPins.SetValue(new List<OutputPin>()
+        {
+            new OutputPin()
+            {
+                id = OutputPinId(bye.id),
+                mOwner = bye.id,
+                mOwnerInstanceId = 0,
+                mText = new ArticyValueArticyScriptInstruction()
+                {
+                    value = new ArticyScriptInstruction() { mRawScript = "" }
+                },
+                mConnections = new ArticyValueListOutgoingConnection()
+                {
+                    value = new List<OutgoingConnection>()
+                }
+            }
+        });
+        bye.mLocaKey_Text = text;
+        bye.mLocaKey_MenuText = choiceText;
+
+        bye.mTemplate = new ArticyValueNPCDialogueGoodbyeTemplate();
+        bye.mTemplate.value = new NPCDialogueGoodbyeTemplate();
+
+        bye.mTemplate.value.mCameraDirection.value = new CameraDirectionFeature();
+        bye.mTemplate.value.CameraDirection.mOwnerId = bye.id;
+        bye.mTemplate.value.CameraDirection.mShot.objectRef = cameraShot;
+
+        bye.mTemplate.value.mDialogueEmote = new ArticyValueDialogueEmoteFeature();
+        bye.mTemplate.value.DialogueEmote = new DialogueEmoteFeature();
+        bye.mTemplate.value.DialogueEmote.mOwnerId = bye.id;
+        bye.mTemplate.value.DialogueEmote.mStartingEmote = new ArticyValueArticyObject() { objectRef = emote };
+        bye.mTemplate.value.DialogueEmote.mExitStartEmoteLoop = true;
+        bye.mTemplate.value.DialogueEmote.mEndingEmote = new ArticyValueArticyObject() { objectRef = 0UL };
+        bye.mTemplate.value.DialogueEmote.mExitEndEmoteLoop = false;
+        bye.mTemplate.value.DialogueEmote.mEmotePose = new ArticyValueArticyObject() { objectRef = 0UL };
+
+        bye.mTemplate.value.mDialogueReactions = new ArticyValueDialogueReactionsFeature();
+        bye.mTemplate.value.DialogueReactions = new DialogueReactionsFeature();
+        bye.mTemplate.value.DialogueReactions.mOwnerId = bye.id;
+        bye.mTemplate.value.DialogueReactions.mDialogueStartReactionPairs = new ArticyValueArticyModelList()
+        {
+            list = new List<ArticyObject>(),
+            listIds = []
+        };
+        bye.mTemplate.value.DialogueReactions.mDialogueEndReactionPairs = new ArticyValueArticyModelList()
+        {
+            list = new List<ArticyObject>(),
+            listIds = []
+        };
+
+        bye.mTemplate.value.mDialogueEmoteSpeakerAiming = new ArticyValueDialogueEmoteSpeakerAimingFeature();
+        bye.mTemplate.value.DialogueEmoteSpeakerAiming = new DialogueEmoteSpeakerAimingFeature();
+        bye.mTemplate.value.DialogueEmoteSpeakerAiming.mOwnerId = bye.id;
+
+        bye.mTemplate.value.mDialogueAudio = new ArticyValueDialogueAudioFeature();
+        bye.mTemplate.value.DialogueAudio = new DialogueAudioFeature();
+        bye.mTemplate.value.DialogueAudio.mOwnerId = bye.id;
+        bye.mTemplate.value.DialogueAudio.mAudioClipEntity = new ArticyValueArticyObject() { objectRef = 0UL };
+
+        // The marker feature that makes this node a "goodbye"/end node.
+        bye.mTemplate.value.mNPCDialogueGoodbye = new ArticyValueNPCDialogueGoodbyeFeature();
+        bye.mTemplate.value.NPCDialogueGoodbye = new NPCDialogueGoodbyeFeature();
+        bye.mTemplate.value.NPCDialogueGoodbye.mOwnerId = bye.id;
+        bye.mTemplate.value.NPCDialogueGoodbye.mDummyValue = true;
+
+        parentNode.childrenIds.Add(bye.id);
+        parentNode.children.Add(bye);
+        return bye;
+    }
+
+    public static QuestDialoguePrompt CreateQuestDialoguePrompt(ulong id, ArticyObject parentNode, string technicalName, string menuText, ulong triggerNPC, List<ulong> characters, string condition = "Player.InQuestLockdown == false")
     {
         QuestDialoguePrompt rootNode = ScriptableObject.CreateInstance<QuestDialoguePrompt>();
         rootNode.id = id;
@@ -323,7 +446,7 @@ public static class ArticyFactory
         {
             new InputPin()
             {
-                id = 1,
+                id = InputPinId(rootNode.id),
                 mOwner = rootNode.id,
                 mOwnerInstanceId = 0,
                 mText = new ArticyValueArticyScriptCondition()
@@ -346,7 +469,7 @@ public static class ArticyFactory
         {
             new OutputPin()
             {
-                id = 1,
+                id = OutputPinId(rootNode.id),
                 mOwner = rootNode.id,
                 mOwnerInstanceId = 0,
                 mText = new ArticyValueArticyScriptInstruction()
@@ -396,7 +519,7 @@ public static class ArticyFactory
         {
             value = new ArticyScriptCondition()
             {
-                RawScript = "Player.InQuestLockdown == false"
+                RawScript = condition
             }
         };
         
@@ -435,11 +558,28 @@ public static class ArticyFactory
         });
     }
     
+    /// <summary>
+    /// Connects <paramref name="child"/>'s output pin to <paramref name="parentContainer"/>'s output
+    /// pin so completion "bubbles up" — reaching the end of a dialogue branch fires the enclosing
+    /// quest's output pin, letting the quest complete instead of staying offered forever.
+    /// </summary>
+    public static void GoToParentOutput(this IOutputPinsOwner child, IOutputPinsOwner parentContainer)
+    {
+        (child.GetOutputPins()[0] as OutputPin).Connections.Add(new OutgoingConnection()
+        {
+            mTargetPin = (parentContainer.GetOutputPins()[0] as OutputPin).id,
+            mTarget = new ArticyValueArticyObject()
+            {
+                objectRef = parentContainer.GetOutputPins()[0].Owner,
+            }
+        });
+    }
+
     public static void GoToChild(this IInputPinsOwner dialogue, IInputPinsOwner other)
     {
         (dialogue.GetInputPins()[0] as InputPin).Connections.Add(new OutgoingConnection()
         {
-            mTargetPin = (dialogue.GetInputPins()[0] as InputPin).id,
+            mTargetPin = (other.GetInputPins()[0] as InputPin).id,
             mTarget = new ArticyValueArticyObject()
             {
                 objectRef = other.GetInputPins()[0].Owner,

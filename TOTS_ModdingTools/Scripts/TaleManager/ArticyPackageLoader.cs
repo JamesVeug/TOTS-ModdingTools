@@ -14,6 +14,7 @@ public static class ArticyPackageLoader
         { "Dialogue", typeof(NPCDialogue) },
         { "Root", typeof(QuestRoot) },
         { "MainSubQuest", typeof(MainSubQuest) },
+        { "SubQuest", typeof(MainSubQuest) }, // alias for the natural spelling
         { "Prompt", typeof(QuestDialoguePrompt) },
         { "Exit", typeof(NPCDialogueGoodbye) }
     };
@@ -65,7 +66,6 @@ public static class ArticyPackageLoader
         tweeFile.Parse(filePath);
 
         List<ArticyObject> parents = new List<ArticyObject>();
-        ArticyObject Global_StartTales = TaleManager.GetArticyObject<ArticyObject>(72057598333689321UL); // Global_StartTales
         ArticyObject container = TaleManager.GetArticyObject<ArticyObject>(72057602627862745UL); // Parent of Global_StartTales
         parents.Add(container); // Push starting node so all tales start from somewhere
         
@@ -84,26 +84,43 @@ public static class ArticyPackageLoader
         //     }
         // });
 
-        ParsePassage(tweeFile.StartingPassageRef, Global_StartTales, null);
+        // previousPassage is null for the root; TaleManager.LoadAllTales wires the root to
+        // Global_StartTales' output pin after the package is built (mirrors AddTestDialogue).
+        ParsePassage(tweeFile.StartingPassageRef, null, null);
         ArticyObject ParsePassage(TweeFile.Passage passage, ArticyObject previousPassage, TweeFile.Passage.MenuOption transitionMenuOption)
         {
             ArticyObject node = CreateObjectFromPassage(tweeFile.StoryTitle, passage, transitionMenuOption);
             objects.Add(node);
             parsedPassages.Add(passage.ID);
-            
+
+            // The innermost node still being built (parents[0] is the top-level container, which owns
+            // no flow pins) — this node's branch has to bubble its completion back up to it.
+            ArticyObject enclosingContainer = parents.Count > 1 ? parents[parents.Count - 1] : null;
+
             bool typeContainsChildren = node.GetType() == typeof(QuestRoot)
                                        || node.GetType() == typeof(MainSubQuest)
                                        || node.GetType() == typeof(QuestDialoguePrompt);
-            if(typeContainsChildren)
+            if (typeContainsChildren)
             {
                 parents.Add(node);
-                (previousPassage as IInputPinsOwner).GoToChild(node as IInputPinsOwner);
             }
-            else
+
+            if (previousPassage != null)
             {
-                (previousPassage as IOutputPinsOwner).GoToNext(node as IInputPinsOwner);
+                // Entering a container (its first child) submerges through the *input* pin; carrying on
+                // to a sibling continues through the *output* pin. Deciding on the previous node's rank
+                // rather than this node's is what tells the two apart — a dialogue that is the first
+                // child of a prompt has to be submerged into, not chained off the prompt's output.
+                if (GetNodeTypeRanking(previousPassage.GetType()) > GetNodeTypeRanking(node.GetType()))
+                {
+                    (previousPassage as IInputPinsOwner).GoToChild(node as IInputPinsOwner);
+                }
+                else
+                {
+                    (previousPassage as IOutputPinsOwner).GoToNext(node as IInputPinsOwner);
+                }
             }
-            
+
             foreach (TweeFile.Passage.MenuOption menuOption in passage.MenuOptions)
             {
                 if (menuOption.NextPassageRef != null)
@@ -115,18 +132,14 @@ public static class ArticyPackageLoader
                     APILogger.LogError("Menu option " + menuOption.Text + " in passage " + passage.ID + " has an id that connects to no other passage?");
                 }
             }
-            
-            // TODO: Connect output of children with no connections to 'node's output pin
 
-            if (typeContainsChildren)
+            // Wire completion back up: a passage with no options is the end of a branch, and a
+            // container is done once its own children are. Without this the flow dead-ends, the
+            // quest never completes and its prompt keeps being offered, so the same conversation
+            // repeats forever.
+            if (enclosingContainer != null && (passage.MenuOptions.Count == 0 || typeContainsChildren))
             {
-                foreach (ArticyObject child in node.children)
-                {
-                    if(child is IOutputPinsOwner outputOwner)
-                    {
-                        
-                    }
-                }
+                (node as IOutputPinsOwner).GoToParentOutput(enclosingContainer as IOutputPinsOwner);
             }
 
             parents.Remove(node);
@@ -135,26 +148,25 @@ public static class ArticyPackageLoader
         
         ArticyPackage articyPackage = ScriptableObject.CreateInstance<ArticyPackage>();
         articyPackage.name = tweeFile.StoryTitle;
-        articyPackage.mObjects = new List<ArticyObject>
-        {
-            objects[0]
-        };
-        articyPackage.mObjects.AddRange(objects[0].children);
+        // Include every created node (root is objects[0]) so registration sees the whole graph,
+        // not just the root's direct children.
+        articyPackage.mObjects = new List<ArticyObject>(objects);
         return articyPackage;
 
         ArticyObject CreateObjectFromPassage(string guid, TweeFile.Passage passage, TweeFile.Passage.MenuOption transitionMenuOption)
         {
             Type typeFromString = GetTypeFromPassage(passage);
             ArticyObject parent = GetArticyObjectParent(typeFromString);
-            string technicalName = guid + "_" + passage.ID;
-            
+            // Spaces are invalid in a quest technical name (used below with IsQuestComplete), so collapse them.
+            string technicalName = (guid + "_" + passage.ID).Replace(" ", "_");
+
             if (typeFromString == typeof(QuestRoot))
             {
                 string displayName = GetTaskTrackingDisplayNameFromComments(passage.Comments);
                 string description = GetTaskTrackingDescriptionFromComments(passage.Comments);
                 return ArticyFactory.CreateQuestRoot(NextID++, parent, technicalName, displayName, description, QuestType.PrimaryTale);
             }
-            else if (typeFromString == typeof(SubQuest))
+            else if (typeFromString == typeof(MainSubQuest))
             {
                 string displayName = GetTaskTrackingDisplayNameFromComments(passage.Comments);
                 string description = GetTaskTrackingDescriptionFromComments(passage.Comments);
@@ -162,37 +174,62 @@ public static class ArticyPackageLoader
             }
             else if (typeFromString == typeof(QuestDialoguePrompt))
             {
-                // string displayName = GetTaskTrackingDisplayNameFromComments(passage.Comments);
-                // string description = GetTaskTrackingDescriptionFromComments(passage.Comments);
-                // return ArticyFactory.CreateQuestDialoguePrompt(NextID++, parent, technicalName, displayName, description, QuestType.PrimaryTale);
+                // Speaker is parsed into passage.SpeakerID; reuse the alias resolver by feeding it a "Speaker:" string.
+                ulong triggerNPC = GetSpeakerIDFromMessage(passage.SpeakerID + ":");
+                string menuText = passage.Message;
+                List<ulong> characters = new List<ulong> { triggerNPC, TaleManager.Player };
+                // Gate the prompt on the tale's own quest so it stops being offered once completed.
+                // objects[0] is the QuestRoot (created first); IsQuestComplete of an unknown quest is
+                // false, so this reads the same as before until the tale actually completes.
+                string rootTech = objects.Count > 0 ? objects[0].technicalName : technicalName;
+                string condition = "Player.InQuestLockdown == false && !IsQuestComplete(\"" + rootTech + "\")";
+                return ArticyFactory.CreateQuestDialoguePrompt(NextID++, parent, technicalName, menuText, triggerNPC, characters, condition);
             }
             else if (typeFromString == typeof(NPCDialogue))
             {
-                ulong speakerID = GetSpeakerIDFromMessage(passage.Message);
+                ulong speakerID = GetSpeakerIDFromMessage(passage.SpeakerID + ":");
                 ulong emoteID = GetEmoteFromComments(passage.Comments);
                 ulong cameraShotID = GetCameraShotComments(passage.Comments);
-            
+
                 return ArticyFactory.CreateNpcDialogue(NextID++,
                     parent,
                     technicalName,
                     passage.Message,
-                    transitionMenuOption.Text,
+                    transitionMenuOption != null ? transitionMenuOption.Text : "",
                     speakerID,
                     emoteID,
                     cameraShotID);
             }
-            
+            else if (typeFromString == typeof(NPCDialogueGoodbye))
+            {
+                ulong speakerID = GetSpeakerIDFromMessage(passage.SpeakerID + ":");
+                ulong emoteID = GetEmoteFromComments(passage.Comments);
+                ulong cameraShotID = GetCameraShotComments(passage.Comments);
+
+                return ArticyFactory.CreateNpcDialogueGoodbye(NextID++,
+                    parent,
+                    technicalName,
+                    passage.Message,
+                    transitionMenuOption != null ? transitionMenuOption.Text : "",
+                    speakerID,
+                    emoteID,
+                    cameraShotID);
+            }
+
             throw new NotImplementedException("Articy type not implemented: " + typeFromString + " for passage: " + passage.ID);
         }
 
         ArticyObject GetArticyObjectParent(Type typeFromString)
         {
             ArticyObject parent = container;
-            foreach (ArticyObject parentObject in parents)
+            // Walk the stack from the innermost open node outwards, so a dialogue lands under its
+            // prompt rather than under the (rank 99) top-level container, which always matched first.
+            for (int i = parents.Count - 1; i >= 0; i--)
             {
+                ArticyObject parentObject = parents[i];
                 int parentObjectRanking = GetNodeTypeRanking(parentObject.GetType());
                 int myRanking = GetNodeTypeRanking(typeFromString);
-                
+
                 if (myRanking < parentObjectRanking)
                 {
                     parent = parentObject;
@@ -206,7 +243,7 @@ public static class ArticyPackageLoader
     
     private static int GetNodeTypeRanking(Type type)
     {
-        if (type == typeof(NPCDialogue))
+        if (type == typeof(NPCDialogue) || type == typeof(NPCDialogueGoodbye))
             return 0; // Base Node
         if (type == typeof(QuestDialoguePrompt))
             return 1; // Leaf Node
