@@ -76,6 +76,10 @@
         </None>
     </ItemGroup>
       
+    <ItemGroup>
+      <Folder Include="Tales\" />
+    </ItemGroup>
+      
     <!-- Microsoft .NET Framework reference assemblies intentionally NOT referenced:
          we compile against the game's own unstripped Unity/Mono corlib (see references above)
          so that mscorlib-hosted types like Queue<>/Stack<> resolve against the same assembly
@@ -90,6 +94,7 @@
             <Assembly Include="$(OutputPath)\$(AssemblyName).pdb" />
             <Assets Include="Assets/*.*" />
             <Examples Include="Examples/**/*.*" />
+            <Docs Include="Docs/**/*.*" />
             <Scripts Include="Scripts/*.*" />
             <SourceCode Include="../**/*.*"
                        Exclude="../TestApp\**\*.*;../**\bin\**\*.*;../**\obj\**\*.*;../.idea\**\*.*;../.vs\**\*.*;**\*.user"/> 
@@ -103,6 +108,7 @@
         <Copy SourceFiles="@(Assembly)" DestinationFolder="$(OutputPath)\NexusMods\Mod\BepInEx\plugins\ModdingTools" />
         <Copy SourceFiles="@(Assets)" DestinationFolder="$(OutputPath)\NexusMods\Mod\BepInEx\plugins\ModdingTools\Assets\" />
         <Copy SourceFiles="@(Examples)" DestinationFolder="$(OutputPath)\NexusMods\Mod\BepInEx\plugins\ModdingTools\Examples\%(RecursiveDir)" />
+        <Copy SourceFiles="@(Docs)" DestinationFolder="$(OutputPath)\NexusMods\Mod\BepInEx\plugins\ModdingTools\Docs\%(RecursiveDir)" />
         <Copy SourceFiles="CHANGELOG.md" DestinationFolder="$(OutputPath)\NexusMods\Mod\BepInEx\plugins\ModdingTools" />
         <Copy SourceFiles="README.md" DestinationFolder="$(OutputPath)\NexusMods\Mod\BepInEx\plugins\ModdingTools" />
         <Copy SourceFiles="manifest.json" DestinationFolder="$(OutputPath)\NexusMods\Mod\BepInEx\plugins\ModdingTools" />
