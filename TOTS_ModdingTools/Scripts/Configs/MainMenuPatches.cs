@@ -1,5 +1,7 @@
-﻿using System;
+using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using TOTS_ModdingTools;
 using TOTS_ModdingTools.Helpers;
@@ -19,6 +21,9 @@ using PluginInfo = BepInEx.PluginInfo;
 [HarmonyPatch]
 public static class MainMenuPatches
 {
+    public const string ModsSectionName = "Mods Settings Section";
+    public const string ModsButtonName = "Mods ModeSelectorButton";
+
     [HarmonyPatch(typeof(LorebookSettingsUI), nameof(LorebookSettingsUI.OpenSection))]
     [HarmonyPrefix]
     private static bool LorebookSettingsUI_Start(LorebookSettingsUI __instance)
@@ -26,7 +31,7 @@ public static class MainMenuPatches
         APILogger.LogInfo($"LorebookSettingsUI_Start");
         // Setup Header Toggle
         ModeSelectorUI container = __instance.gameObject.GetComponentInChildren<ModeSelectorUI>(true);
-        
+
         ModeSelectorButton templateButton = container.m_ModeButtons[0];
         if (templateButton == null)
         {
@@ -34,24 +39,28 @@ public static class MainMenuPatches
             return true;
         }
 
+        // OpenSection runs every time the settings screen is opened, so bail out if the tab was
+        // already appended - otherwise it is duplicated once per open.
+        if (container.m_ModeButtons.Any(a => a != null && a.gameObject.name == ModsButtonName))
+        {
+            APILogger.LogInfo("Mods settings section already present, skipping setup.");
+            return true;
+        }
+
         Transform lastChild = templateButton.transform.parent.GetChild(templateButton.transform.parent.childCount - 1);
 
         ModeSelectorButton newHeaderButton = GameObject.Instantiate(templateButton, templateButton.transform.parent);
-        newHeaderButton.gameObject.name = "Mods ModeSelectorButton";
+        newHeaderButton.gameObject.name = ModsButtonName;
         LocalizedText[] localizedTexts = newHeaderButton.gameObject.SafeGetComponentsInChildren<LocalizedText>(true);
         foreach (LocalizedText text in localizedTexts)
         {
             text.enabled = false;
         }
-        // APILogger.LogInfo($"localizedText = {localizedText.FullName()}");
-        // localizedText.m_Key = "Mods"; // Set the key to "Mods" for localization
-        // localizedText.enabled = false;
-        // GameObject.Destroy(localizedText);
         TMP_Text tmpText = newHeaderButton.gameObject.SafeGetComponentInChildren<TMP_Text>(true);
         APILogger.LogInfo($"tmpText = {tmpText.FullName()}");
         tmpText.SetText("Mods");
-        
-        
+
+
         newHeaderButton.m_Button.onClick.RemoveAllListeners();
 
         int index = container.m_ModeButtons.Length;
@@ -59,19 +68,19 @@ public static class MainMenuPatches
         {
             __instance.SelectSettingSection(index);
         });
-        
+
         lastChild.SetAsLastSibling();
         container.m_ModeButtons = container.m_ModeButtons.ForceAdd(newHeaderButton);
-        
-        
+
+
         // Setup section
         GameObject keyboardSection = __instance.m_AllOptionSections[1];
         GameObject modSection = GameObject.Instantiate(keyboardSection, keyboardSection.transform.parent);
-        modSection.name = "Mods Settings Section";
+        modSection.name = ModsSectionName;
         GameObject.Destroy(modSection.GetComponent<GamepadControlsUI>());
         GameObject.Destroy(modSection.GetComponent<RebindingControlsUI>());
         ModsSettingsSection section = modSection.AddComponent<ModsSettingsSection>();
-        
+
         __instance.m_AllOptionSections = __instance.m_AllOptionSections.ForceAdd(modSection);
         return true;
     }
@@ -81,11 +90,11 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
 {
     public List<GameObject> ScrollableObjects => m_Buttons;
     public bool IsDefaultToggleButtonEnabled => true;
-    
+
     private TotSScrollRect m_ScrollRect;
     private List<GameObject> m_Buttons;
     private LorebookSettingsUI m_SettingsUI;
-    
+
     private GameObject m_HeaderText;
     private GameObject m_Toggle;
     private GameObject m_Slider;
@@ -96,7 +105,7 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
     {
         m_SettingsUI = GetComponentInParent<LorebookSettingsUI>();
         m_ScrollRect = m_SettingsUI.GetComponentInChildren<TotSScrollRect>(true);
-        
+
         m_Buttons = new List<GameObject>();
 
         int childCount = transform.childCount;
@@ -147,33 +156,128 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
 
         PopulateMods();
     }
-    
+
+    /// <summary>
+    /// Clones a widget template, parents it under this section, names it after the config entry and
+    /// activates it. Every template is disabled on the section (or lives on an inactive UI), so the
+    /// clone must be explicitly enabled or the widget never shows up.
+    /// </summary>
+    private GameObject InstantiateWidget(GameObject template, ConfigEntryBase entry, bool registerAsSelectable)
+    {
+        if (template == null)
+        {
+            APILogger.LogError($"No template available to build a widget for {entry.Definition.Key}!");
+            return null;
+        }
+
+        GameObject clone = Instantiate(template, transform);
+        clone.name = entry.Definition.Key;
+        clone.SetActive(true);
+        DisableLocalization(clone);
+
+        if (registerAsSelectable)
+        {
+            m_Buttons.Add(clone);
+        }
+
+        return clone;
+    }
+
+    /// <summary>
+    /// Disables (rather than destroys) every LocalizedText on a clone. Destroy is deferred to the end
+    /// of the frame, so a destroyed localizer would still overwrite the label set below it.
+    /// </summary>
+    private static void DisableLocalization(GameObject go)
+    {
+        LocalizedText[] localizedTexts = go.GetComponentsInChildren<LocalizedText>(true);
+        if (localizedTexts == null)
+        {
+            return;
+        }
+
+        foreach (LocalizedText text in localizedTexts)
+        {
+            text.enabled = false;
+        }
+    }
+
+    /// <summary>
+    /// Gives the created input field a visible box. Prefers an explicitly supplied sprite, otherwise
+    /// copies the source dropdown's background so the field matches the rest of the settings widgets,
+    /// and falls back to a plain translucent panel if the template has no background of its own.
+    /// </summary>
+    private static void ApplyInputFieldBackground(Image target, Sprite background, Image source)
+    {
+        target.raycastTarget = true;
+
+        if (background != null)
+        {
+            target.sprite = background;
+            target.type = Image.Type.Sliced;
+            target.color = Color.white;
+            return;
+        }
+
+        if (source != null && source.sprite != null)
+        {
+            target.sprite = source.sprite;
+            target.type = source.type;
+            target.pixelsPerUnitMultiplier = source.pixelsPerUnitMultiplier;
+            target.material = source.material;
+            target.color = source.color;
+            return;
+        }
+
+        // Nothing to copy - a flat panel still reads as an editable field.
+        APILogger.LogWarning("No dropdown background sprite to copy, falling back to a flat input field background.");
+        target.sprite = null;
+        target.type = Image.Type.Simple;
+        target.color = new Color(0f, 0f, 0f, 0.25f);
+    }
+
     private GameObject CreateInputField(Sprite background, GameObject dropdownTemplate)
     {
         GameObject clone = Instantiate(dropdownTemplate, transform);
         clone.name = "InputField Template";
         clone.SetActive(false);
-        
-        GameObject findChild = clone.FindChild("DetailsPanel");
+
+        GameObject findChild = clone.FindChild("DetailsPanel", false);
         if (findChild != null)
         {
             GameObject.Destroy(findChild);
         }
-        
+
+        // The dropdown behaviour is repurposed as an input field, so silence the components that
+        // would otherwise keep driving or consuming clicks on the caption area.
+        TMP_Dropdown sourceDropdown = clone.GetComponentInChildren<TMP_Dropdown>(true);
+        Image sourceBackground = null;
+        if (sourceDropdown != null)
+        {
+            // Grab the dropdown's own box art before it is disabled - without it the input field
+            // renders as bare text with nothing marking it out as editable.
+            sourceBackground = sourceDropdown.targetGraphic as Image;
+            if (sourceBackground == null)
+            {
+                sourceBackground = sourceDropdown.GetComponent<Image>();
+            }
+            sourceDropdown.enabled = false;
+        }
+        LocalizedDropdown sourceLocalizedDropdown = clone.GetComponentInChildren<LocalizedDropdown>(true);
+        if (sourceLocalizedDropdown != null)
+        {
+            sourceLocalizedDropdown.enabled = false;
+        }
+
         RectTransform DropdownContainer = clone.FindChild("Content/Dropdown/Dropdown/Content/Template").transform.GetRectTransform();
         foreach (Transform transform in DropdownContainer.parent)
         {
             transform.gameObject.SetActive(false);
         }
 
-        Image image = DropdownContainer.gameObject.GetOrAdd<Image>();
-        image.color = Color.red;
-
         GameObject inputField = new GameObject("InputField (Created)");
         inputField.transform.SetParent(DropdownContainer.parent);
         inputField.layer = LayerMask.NameToLayer("UI");
         RectTransform rectTransform = inputField.AddComponent<RectTransform>();
-        // rectTransform.anchoredPosition = new Vector2(0, 0);
         rectTransform.anchorMin = new Vector2(0, 0);
         rectTransform.anchorMax = new Vector2(1, 1);
         rectTransform.offsetMin = new Vector2(0, 0);
@@ -181,17 +285,13 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
         rectTransform.localScale = Vector3.one;
         rectTransform.localRotation = Quaternion.identity;
         rectTransform.localPosition = Vector3.zero;
-        // DropdownContainer.gameObject.SetActive(false);
-        
+
         inputField.AddComponent<CanvasRenderer>();
         Image inputFieldImage = inputField.AddComponent<Image>();
-        inputFieldImage.sprite = background;
-        inputFieldImage.color = new Color(1, 1, 1, 0);
+        ApplyInputFieldBackground(inputFieldImage, background, sourceBackground);
         TMP_InputField field = inputField.AddComponent<TMP_InputField>();
         field.targetGraphic = inputFieldImage;
-        
-        
-        
+
         GameObject textArea = new GameObject("Text Area");
         textArea.transform.SetParent(inputField.transform);
         textArea.layer = LayerMask.NameToLayer("UI");
@@ -205,7 +305,7 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
         textAreaRectTransform.localRotation = Quaternion.identity;
         textAreaRectTransform.localScale = Vector3.one;
         textArea.AddComponent<RectMask2D>();
-        
+
         GameObject placeholder = new GameObject("Placeholder");
         placeholder.transform.SetParent(textArea.transform);
         placeholder.layer = LayerMask.NameToLayer("UI");
@@ -245,19 +345,17 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
         typedText.fontSize = 24;
         typedText.extraPadding = true;
         typedText.alignment = TextAlignmentOptions.Center;
-        
-        
+
         field.textViewport = textAreaRectTransform;
         field.textComponent = text.GetComponent<TMP_Text>();
         field.placeholder = placeholder.GetComponent<TMP_Text>();
-        field.textViewport = textAreaRectTransform;
-        
+
         var label = dropdownTemplate.GetComponentInChildren<TextMeshProUGUI>(true);
         if (label != null) {
             typedText.color = label.color;
             placeHolderText.color = new Color(label.color.r, label.color.g, label.color.b, 0.5f);
         }
-        
+
         return clone;
     }
 
@@ -265,7 +363,7 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
     {
         ToggleDefaultButton(true);
         m_ScrollRect.content = transform as RectTransform;
-        
+
     }
 
     public bool CloseSettingsSection()
@@ -275,7 +373,7 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
 
     public void RestoreDefaultSettings()
     {
-        
+
     }
 
     public void UpdateSelectables(List<GameObject> selectables)
@@ -286,7 +384,7 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
 
     public void ToggleDefaultButton(bool enable)
     {
-        
+
     }
 
     public class ModEntry
@@ -295,33 +393,11 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
         public PluginInfo Plugin;
         public ConfigFile ConfigFile;
     }
-    
+
     private void PopulateMods()
     {
         APILogger.LogInfo("Populating Mods Settings Section");
         List<ModEntry> mods = new List<ModEntry>();
-        
-        // Gets the file but doesn't load any entries for some reason.
-        // if (!Chainloader.PluginInfos.Keys.Contains("BepInEx"))
-        // {
-        //     string bepInExPath = Path.GetDirectoryName(typeof(Chainloader).Assembly.Location);
-        //     string fullPath = Path.GetFullPath(bepInExPath + "/../config/BepInEx.cfg");
-        //     APILogger.LogInfo("fullPath: " + fullPath);
-        //     
-        //     ModEntry bepinexMod = new ModEntry()
-        //     {
-        //         ModName = "BepInEx",
-        //         Plugin = null,
-        //         ConfigFile = new ConfigFile(fullPath, false)
-        //     };
-        //     clone.Add(bepinexMod);
-        //
-        //     APILogger.LogError("configEnties: " + bepinexMod.ConfigFile.GetConfigEntries().Length);
-        //     foreach (ConfigEntryBase configEntry in bepinexMod.ConfigFile.GetConfigEntries())
-        //     {
-        //         APILogger.LogError("configEntry: " + configEntry.Definition.Key);
-        //     }
-        // }
 
         foreach (KeyValuePair<string, PluginInfo> pair in Chainloader.PluginInfos)
         {
@@ -331,7 +407,13 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
                 APILogger.LogInfo($"Ignoring plugin: {key}");
                 continue;
             }
-            
+
+            if (pair.Value == null || pair.Value.Instance == null)
+            {
+                APILogger.LogWarning($"Plugin {key} has no loaded instance, skipping.");
+                continue;
+            }
+
             mods.Add(new ModEntry()
             {
                 ModName = GetModName(pair.Value),
@@ -340,7 +422,7 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
             });
         }
         mods = mods.OrderBy(a=> a.ModName).ToList();
-        
+
         foreach (ModEntry mod in mods)
         {
             APILogger.LogInfo($"Plugin Name: {mod.ModName}");
@@ -354,30 +436,22 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
                     ? manifest.ManifestVersion()
                     : mod.Plugin.Metadata.Version;
             }
-            else
-            {
-                
-            }
 
             GameObject go = Instantiate(m_HeaderText, transform);
             go.SetActive(true);
-            go.SafeGetComponentInChildren<LocalizedText>().enabled = false;
+            DisableLocalization(go);
 
-            if (modVersion != null)
-            {
-                go.SafeGetComponentInChildren<TMP_Text>().text = $"{modName} v{modVersion}";
-            }
-            else
-            {
-                go.SafeGetComponentInChildren<TMP_Text>().text = "";
-            }
+            go.SafeGetComponentInChildren<TMP_Text>().text = modVersion != null
+                ? $"{modName} v{modVersion}"
+                : modName;
 
             ConfigFile file = mod.ConfigFile;
             if (file == null)
             {
-                return;
+                // Skip this mod only - the remaining mods still need their entries built.
+                continue;
             }
-        
+
             // Go through all keys in the config file
             APILogger.LogInfo($"Config file for {modName} has {file.Keys.Count} entries.");
             foreach (ConfigEntryBase entry in file.GetConfigEntries())
@@ -385,58 +459,35 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
                 APILogger.LogInfo($"Config entry: {entry.Definition.Key} ({entry.SettingType.FullName})");
                 Type entrySettingType = entry.SettingType;
                 AcceptableValueBase acceptableValues = entry.Description.AcceptableValues;
-                if(acceptableValues != null)
+                if (acceptableValues != null && acceptableValues.GetType().IsGenericType)
                 {
+                    Type acceptableValuesDefinition = acceptableValues.GetType().GetGenericTypeDefinition();
                     APILogger.LogInfo($"Acceptable values for {entry.Definition.Key}: {acceptableValues.GetType().FullName}");
-                    if(acceptableValues.GetType().GetGenericTypeDefinition() == typeof(AcceptableValueList<>))
+                    if (acceptableValuesDefinition == typeof(AcceptableValueList<>))
                     {
-                        var genericType = acceptableValues.GetType().GetGenericArguments()[0];
-                        var arrayOfObjects = acceptableValues.GetType().GetProperty("AcceptableValues").GetGetMethod().Invoke(acceptableValues, null);
-                            
-                        // Dropdown of all possible choices
-                        if (genericType == typeof(int))
+                        // Dropdown of all possible choices. The backing array is TValue[] - for an enum
+                        // entry that is TEnum[], not string[] - so enumerate it weakly and key the
+                        // options off ToString().
+                        IEnumerable arrayOfObjects = acceptableValues.GetType()
+                            .GetProperty("AcceptableValues")
+                            .GetGetMethod()
+                            .Invoke(acceptableValues, null) as IEnumerable;
+
+                        if (arrayOfObjects != null)
                         {
-                            Dictionary<int, int> values = new();
-                            foreach (int value in (int[])arrayOfObjects)
+                            Dictionary<string, object> values = new();
+                            foreach (object value in arrayOfObjects)
                             {
-                                values[value] = value;
-                            }
-                            Dropdown(entrySettingType, values, entry);
-                            continue;
-                        }
-                        else if (genericType == typeof(float))
-                        {
-                            Dictionary<float, float> values = new();
-                            foreach (float value in (float[])arrayOfObjects)
-                            {
-                                values[value] = value;
-                            }
-                            Dropdown(entrySettingType, values, entry);
-                            continue;
-                        }
-                        else if (genericType == typeof(string))
-                        {
-                            Dictionary<string, string> values = new();
-                            foreach (string value in (string[])arrayOfObjects)
-                            {
-                                values[value] = value;
-                            }
-                            Dropdown(entrySettingType, values, entry);
-                            continue;
-                        }
-                        else if (genericType.IsEnum)
-                        {
-                            Dictionary<string, string> values = new();
-                            foreach (string value in (string[])arrayOfObjects)
-                            {
-                                values[value] = value;
+                                values[value.ToString()] = value;
                             }
 
                             Dropdown(entrySettingType, values, entry);
                             continue;
                         }
+
+                        APILogger.LogError($"Could not read acceptable values for {entry.Definition.Key}");
                     }
-                    else if (acceptableValues.GetType().GetGenericTypeDefinition() == typeof(AcceptableValueRange<>))
+                    else if (acceptableValuesDefinition == typeof(AcceptableValueRange<>))
                     {
                         // Slider
                         if (entrySettingType == typeof(int))
@@ -459,30 +510,24 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
                         APILogger.LogError($"Unsupported acceptableValues type {acceptableValues.GetType().FullName} for {entry.Definition.Key}");
                     }
                 }
-                    
+                else if (acceptableValues != null)
+                {
+                    APILogger.LogWarning($"Unsupported acceptableValues type {acceptableValues.GetType().FullName} for {entry.Definition.Key}, falling back to the plain type widget.");
+                }
+
                 if (entrySettingType == typeof(bool))
                 {
                     // Toggle
                     AddToggle(entry);
                 }
-                else if (entrySettingType == typeof(int))
+                else if (IsInputFieldType(entrySettingType))
                 {
-                    // Slider
-                    AddInputField<int>(entry);
-                }
-                else if (entrySettingType == typeof(float))
-                {
-                    // InputField
-                    AddInputField<float>(entry);
-                }
-                else if (entrySettingType == typeof(string))
-                {
-                    // InputField
-                    AddInputField<string>(entry);
+                    // InputField - strings plus every numeric type BepInEx can serialize
+                    AddInputField(entry);
                 }
                 else if (entrySettingType.IsEnum)
                 {
-                    // InputField
+                    // Dropdown
                     EnumDropdown(entrySettingType, entry);
                 }
                 else
@@ -491,201 +536,331 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
                     AddUnknownType(entry);
                 }
             }
-            
+
             APILogger.LogInfo("Finished populating config entries for " + modName);
         }
+
+        m_SettingsUI.UpdateSelectables(m_Buttons);
     }
 
     private void AddUnknownType(ConfigEntryBase entry)
     {
         APILogger.LogError($"Unsupported type {entry.SettingType.FullName} for {entry.Definition.Key}");
-        
-        GameObject go = GameObject.Instantiate(m_HeaderText, transform);
-        go.name = entry.Definition.Key;
-        go.SetActive(true);
-        go.SafeGetComponentInChildren<LocalizedText>().enabled = false;
+
+        GameObject go = InstantiateWidget(m_HeaderText, entry, false);
+        if (go == null)
+        {
+            return;
+        }
+
         go.SafeGetComponentInChildren<TMP_Text>().text = $"{entry.Definition.Key} ({entry.SettingType.Name})";
     }
 
-    private void AddInputField<T>(ConfigEntryBase entry)
+    /// <summary>
+    /// True for every setting type that can be edited as free text: strings and all of the numeric
+    /// types BepInEx can serialize (not just int/float - double, long, decimal, ... all land here).
+    /// </summary>
+    private static bool IsInputFieldType(Type type)
     {
-        TMP_InputField.ContentType contentType = TMP_InputField.ContentType.Standard;
-        if(typeof(T) == typeof(int))
+        switch (Type.GetTypeCode(type))
         {
-            contentType = TMP_InputField.ContentType.IntegerNumber;
+            case TypeCode.String:
+            case TypeCode.SByte:
+            case TypeCode.Byte:
+            case TypeCode.Int16:
+            case TypeCode.UInt16:
+            case TypeCode.Int32:
+            case TypeCode.UInt32:
+            case TypeCode.Int64:
+            case TypeCode.UInt64:
+            case TypeCode.Single:
+            case TypeCode.Double:
+            case TypeCode.Decimal:
+                // Enums report their underlying integral TypeCode, but they get a dropdown instead.
+                return !type.IsEnum;
+            default:
+                return false;
         }
-        else if(typeof(T) == typeof(float))
+    }
+
+    private static bool IsWholeNumberType(Type type)
+    {
+        switch (Type.GetTypeCode(type))
         {
-            contentType = TMP_InputField.ContentType.DecimalNumber;
+            case TypeCode.SByte:
+            case TypeCode.Byte:
+            case TypeCode.Int16:
+            case TypeCode.UInt16:
+            case TypeCode.Int32:
+            case TypeCode.UInt32:
+            case TypeCode.Int64:
+            case TypeCode.UInt64:
+                return true;
+            default:
+                return false;
         }
-        else if(typeof(T) == typeof(string))
+    }
+
+    private void AddInputField(ConfigEntryBase entry)
+    {
+        Type settingType = entry.SettingType;
+        bool isString = settingType == typeof(string);
+
+        TMP_InputField.ContentType contentType;
+        if (isString)
         {
             contentType = TMP_InputField.ContentType.Standard;
         }
+        else if (IsWholeNumberType(settingType))
+        {
+            contentType = TMP_InputField.ContentType.IntegerNumber;
+        }
         else
         {
-            APILogger.LogError($"Unsupported type {typeof(T).FullName} for input field!");
+            contentType = TMP_InputField.ContentType.DecimalNumber;
         }
-        
-        GameObject clone = GameObject.Instantiate(m_InputField, transform);
-        clone.gameObject.SetActive(true);
-        clone.name = entry.Definition.Key;
-        // PopulateToolTip(clone, entry);
-        
-        Transform label = clone.transform.FindChild("Content/Text (TMP)");
-        LocalizedText locale = label.GetComponent<LocalizedText>();
-        locale.enabled = false;
 
-        label.SafeGetComponent<TMP_Text>().text = entry.Definition.Key;
-        
-                    
+        GameObject clone = InstantiateWidget(m_InputField, entry, true);
+        if (clone == null)
+        {
+            return;
+        }
+
+        Transform label = clone.transform.Find("Content/Text (TMP)");
+        if (label != null)
+        {
+            label.SafeGetComponent<TMP_Text>().text = entry.Definition.Key;
+        }
+
         TMP_InputField input = clone.SafeGetComponentInChildren<TMP_InputField>(true);
-        // input.GetRectTransform().sizeDelta = new Vector2(290, input.GetRectTransform().sizeDelta.y);
-        // input.FindChild("Text Area").AddComponent<RectMask2D>();
         input.contentType = contentType;
-        if (typeof(T) == typeof(string))
+        if (isString)
         {
             TMP_Text tmpText = input.FindChild<TMP_Text>("Text Area/Text");
             tmpText.alignment = TextAlignmentOptions.Left;
         }
-        input.onValueChanged.AddListener((value) =>
+
+        input.SetTextWithoutNotify(FormatValue(entry.BoxedValue));
+
+        if (isString)
         {
-            APILogger.LogInfo($"Setting {entry.Definition.Key} to {value}");
-            entry.BoxedValue = (T)Convert.ChangeType(value, typeof(T));
-        });
-        
-        // OptionsMenuEnabled += () =>
+            // Strings are always valid, so commit as the user types.
+            input.onValueChanged.AddListener((value) =>
+            {
+                APILogger.LogInfo($"Setting {entry.Definition.Key} to {value}");
+                entry.BoxedValue = value;
+            });
+        }
+        else
         {
-            APILogger.LogInfo($"Setting {entry.Definition.Key} to {entry.BoxedValue}");
-            input.SetTextWithoutNotify(entry.BoxedValue?.ToString());
-        };
+            // Numbers only commit once editing finishes - intermediate text such as "", "-" or "."
+            // is not parseable and must not throw or clobber the stored value.
+            input.onEndEdit.AddListener((value) =>
+            {
+                if (TryParseValue(value, settingType, out object parsed))
+                {
+                    APILogger.LogInfo($"Setting {entry.Definition.Key} to {parsed}");
+                    entry.BoxedValue = parsed;
+                }
+                else
+                {
+                    APILogger.LogWarning($"'{value}' is not a valid {settingType.Name} for {entry.Definition.Key}, reverting.");
+                }
+
+                // BoxedValue clamps to the entry's acceptable values, so always re-read it.
+                input.SetTextWithoutNotify(FormatValue(entry.BoxedValue));
+            });
+        }
+    }
+
+    /// <summary>
+    /// Parses with the invariant culture to match how BepInEx serializes config values - a
+    /// comma-decimal locale would otherwise fail to round-trip floats.
+    /// </summary>
+    private static bool TryParseValue(string text, Type type, out object value)
+    {
+        value = null;
+        if (string.IsNullOrEmpty(text))
+        {
+            return false;
+        }
+
+        if (type == typeof(string))
+        {
+            value = text;
+            return true;
+        }
+
+        try
+        {
+            // Covers every numeric TypeCode uniformly, and rejects overflow as well as bad input.
+            value = Convert.ChangeType(text, type, CultureInfo.InvariantCulture);
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private static string FormatValue(object value)
+    {
+        if (value is IFormattable formattable)
+        {
+            return formattable.ToString(null, CultureInfo.InvariantCulture);
+        }
+
+        return value == null ? string.Empty : value.ToString();
     }
 
     private void AddFloatSlider(ConfigEntryBase entry, float min, float max)
     {
-        GameObject slider = GameObject.Instantiate(m_Slider, transform);
-        slider.name = entry.Definition.Key;
-        // PopulateToolTip(slider, entry);
-        
-        GameObject.Destroy(slider.GetComponentInChildren<LocalizedText>());
+        GameObject slider = InstantiateWidget(m_Slider, entry, true);
+        if (slider == null)
+        {
+            return;
+        }
+
         TMP_Text label = slider.FindChild<TMP_Text>("Label");
-        label.text = entry.Definition.Key;
         Slider sliderComponent = slider.SafeGetComponentInChildren<Slider>();
+        sliderComponent.wholeNumbers = false;
         sliderComponent.minValue = min;
         sliderComponent.maxValue = max;
         sliderComponent.onValueChanged.AddListener((value) =>
         {
             entry.BoxedValue = value;
-            label.text = entry.Definition.Key + " (" + entry.BoxedValue + ")";
+            SetSliderLabel(label, entry);
         });
-        
-        // OptionsMenuEnabled += () =>
-        // {
-        sliderComponent.value = (float)entry.BoxedValue;
-        label.text = entry.Definition.Key + " (" + entry.BoxedValue + ")";
-        // };
+
+        sliderComponent.SetValueWithoutNotify(Convert.ToSingle(entry.BoxedValue, CultureInfo.InvariantCulture));
+        SetSliderLabel(label, entry);
     }
 
     private void AddIntSlider(ConfigEntryBase entry, int min, int max)
     {
-        GameObject slider = GameObject.Instantiate(m_Slider, transform);
-        slider.name = entry.Definition.Key;
-        // PopulateToolTip(slider, entry);
-        
-        GameObject.Destroy(slider.SafeGetComponentInChildren<LocalizedText>());
-        TMP_Text label = slider.SafeGetComponentInChildren<TMP_Text>();
-        label.text = entry.Definition.Key;
+        GameObject slider = InstantiateWidget(m_Slider, entry, true);
+        if (slider == null)
+        {
+            return;
+        }
+
+        TMP_Text label = slider.FindChild<TMP_Text>("Label");
         Slider sliderComponent = slider.SafeGetComponentInChildren<Slider>();
+        sliderComponent.wholeNumbers = true;
         sliderComponent.minValue = min;
         sliderComponent.maxValue = max;
         sliderComponent.onValueChanged.AddListener((value) =>
         {
             entry.BoxedValue = (int)value;
-            label.text = entry.Definition.Key + " (" + entry.BoxedValue + ")";
+            SetSliderLabel(label, entry);
         });
-        
-        // OptionsMenuEnabled += () =>
-        // {
-        sliderComponent.value = (int)entry.BoxedValue;
+
+        sliderComponent.SetValueWithoutNotify(Convert.ToInt32(entry.BoxedValue));
+        SetSliderLabel(label, entry);
+    }
+
+    private static void SetSliderLabel(TMP_Text label, ConfigEntryBase entry)
+    {
+        if (label == null)
+        {
+            return;
+        }
+
         label.text = entry.Definition.Key + " (" + entry.BoxedValue + ")";
-        // };
     }
 
     private void AddToggle(ConfigEntryBase entry)
     {
-        GameObject toggle = GameObject.Instantiate(m_Toggle, transform);
-        toggle.gameObject.SetActive(true);
-        toggle.name = entry.Definition.Key;
-        // PopulateToolTip(toggle, entry);
-        
-        // GameObject.Destroy(toggle.FindChild<TextFontFeaturesHelper>("Label "));
-        GameObject.Destroy(toggle.SafeGetComponentInChildren<LocalizedText>());
+        GameObject toggle = InstantiateWidget(m_Toggle, entry, true);
+        if (toggle == null)
+        {
+            return;
+        }
+
         toggle.SafeGetComponentInChildren<TMP_Text>().text = entry.Definition.Key;
-        
+
         Toggle toggleComponent = toggle.SafeGetComponentInChildren<Toggle>();
+        // Inherited from the template, a shared ToggleGroup would make every config toggle
+        // mutually exclusive.
+        toggleComponent.group = null;
         toggleComponent.onValueChanged.AddListener((value) =>
         {
             entry.BoxedValue = value;
         });
-        
-        // OptionsMenuEnabled += () =>
-        // {
-        toggleComponent.isOn = entry.BoxedValue is bool b && b;
-        // };
+
+        toggleComponent.SetIsOnWithoutNotify(entry.BoxedValue is bool b && b);
     }
 
     private void Dropdown<K,V>(Type type, Dictionary<K,V> values, ConfigEntryBase entry)
     {
-        GameObject dropdown = Instantiate(m_Dropdown, transform);
-        dropdown.name = entry.Definition.Key;
-        // PopulateToolTip(dropdown, entry);
+        List<string> keys = values.Keys.Select(a=>a.ToString()).ToList();
+        List<V> valuesList = values.Keys.Select(a=>values[a]).ToList();
 
-        GameObject findChild = dropdown.FindChild("DetailsPanel");
+        if (keys.Count == 0)
+        {
+            APILogger.LogError($"No dropdown options for {entry.Definition.Key}");
+            return;
+        }
+
+        GameObject dropdown = InstantiateWidget(m_Dropdown, entry, true);
+        if (dropdown == null)
+        {
+            return;
+        }
+
+        GameObject findChild = dropdown.FindChild("DetailsPanel", false);
         if (findChild != null)
         {
             GameObject.Destroy(findChild);
         }
-        
-        Transform label = dropdown.transform.FindChild("Content/Text (TMP)");
-        LocalizedText locale = label.GetComponent<LocalizedText>();
-        locale.enabled = false;
 
-        label.SafeGetComponent<TMP_Text>().text = entry.Definition.Key;
-        
-        List<string> keys = values.Keys.Select(a=>a.ToString()).ToList();
-        List<V> valuesList = values.Keys.Select(a=>values[a]).ToList();
-        
+        Transform label = dropdown.transform.Find("Content/Text (TMP)");
+        if (label != null)
+        {
+            label.SafeGetComponent<TMP_Text>().text = entry.Definition.Key;
+        }
+
         TMP_Dropdown dropdownComponent = dropdown.FindChild("Content").SafeGetComponentInChildren<TMP_Dropdown>(true);
         dropdownComponent.ClearOptions();
         dropdownComponent.AddOptions(keys);
         dropdownComponent.onValueChanged.AddListener((value) =>
         {
-            int i = dropdownComponent.value;
-            entry.BoxedValue = valuesList[i];
-        });
-        
-        // OptionsMenuEnabled += () =>
-        // {
-        int i = valuesList.IndexOf((V)entry.BoxedValue);
-        APILogger.LogInfo("Setting dropdown value for " + entry.Definition.Key + " to " + i);
-        // dropdownComponent.SetValueWithoutNotify(i);
-        // };
+            if (value < 0 || value >= valuesList.Count)
+            {
+                return;
+            }
 
-        LocalizedDropdown localizedDropdown = dropdown.GetComponentInChildren<LocalizedDropdown>();
-        localizedDropdown.Value = i;
-        localizedDropdown.SetCaptionLocalizationKey(keys[i]);
+            entry.BoxedValue = valuesList[value];
+        });
+
+        int i = valuesList.FindIndex(a => Equals(a, entry.BoxedValue));
+        if (i < 0)
+        {
+            APILogger.LogWarning($"Current value '{entry.BoxedValue}' of {entry.Definition.Key} is not one of its acceptable values, defaulting to '{keys[0]}'.");
+            i = 0;
+        }
+
+        APILogger.LogInfo("Setting dropdown value for " + entry.Definition.Key + " to " + i);
+        dropdownComponent.SetValueWithoutNotify(i);
+
+        LocalizedDropdown localizedDropdown = dropdown.SafeGetComponentInChildren<LocalizedDropdown>(true);
+        if (localizedDropdown != null)
+        {
+            localizedDropdown.Value = i;
+            localizedDropdown.SetCaptionLocalizationKey(keys[i]);
+        }
     }
 
     private void EnumDropdown(Type type, ConfigEntryBase entry)
     {
-        Dictionary<string, Enum> values = new();
+        Dictionary<string, object> values = new();
         foreach (Enum value in Enum.GetValues(type))
         {
             values[value.ToString()] = value;
         }
         Dropdown(type, values, entry);
     }
-    
+
     private static string GetModName(PluginInfo plugin)
     {
         PluginInfoExtensions.PluginManifest manifest = plugin.Manifest();

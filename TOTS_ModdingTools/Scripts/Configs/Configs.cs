@@ -51,8 +51,6 @@ internal static class Configs
         }
     }
 
-    internal static ConfigEntry<bool> AutoContinueSaveEntry => m_AutoContinueSave;
-
 
     private static ConfigEntry<bool> m_ExportGameToJSON;
     private static ConfigEntry<bool> m_HotReloadJSONOnFocus;
