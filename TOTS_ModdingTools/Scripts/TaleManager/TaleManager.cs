@@ -54,7 +54,9 @@ public static partial class TaleManager
     public static ulong CameraShot_L_Low_Mid = 72057619807737350UL; 
     public static ulong CameraShot_R_Close_Shot = 72057645577538436UL; 
     public static ulong CameraShot_R_Overhead = 72057658462445844UL; 
-    public static Dictionary<string, ulong> CameraShotNameToID = new Dictionary<string, ulong>();
+    // Case-insensitive: authors write these by hand in .twee files, where "greet" failing to match
+    // "Greet" is a silent, baffling no-op rather than a useful error.
+    public static Dictionary<string, ulong> CameraShotNameToID = new Dictionary<string, ulong>(System.StringComparer.OrdinalIgnoreCase);
     
     public static ulong Emote_Agree = 72057598333684365UL; 
     public static ulong Emote_Disagree = 72057598333684369UL; 
@@ -153,7 +155,8 @@ public static partial class TaleManager
     public static ulong Emote_Gandalf_Ponder = 72057658462447938UL; 
     public static ulong Emote_Repair = 72057649872544601UL; 
     public static ulong Emote_Harvest_Low = 72057649872544605UL;
-    public static Dictionary<string, ulong> EmoteNameToID = new Dictionary<string, ulong>();
+    // Case-insensitive, for the same reason as CameraShotNameToID above.
+    public static Dictionary<string, ulong> EmoteNameToID = new Dictionary<string, ulong>(System.StringComparer.OrdinalIgnoreCase);
     
     public static ulong Tales_T_P_MTV_MeetTheVillagers = 72057645577547465UL;
 

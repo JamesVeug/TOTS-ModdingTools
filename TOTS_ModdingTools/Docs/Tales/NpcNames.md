@@ -1,0 +1,228 @@
+# NPC Names
+
+Every line of dialogue starts with who's saying it:
+
+```twee
+Orlo: Why hullo there, $player!
+```
+
+Everything before the first `:` is the **speaker name**. This page lists the names the game
+recognises.
+
+The same names are used in a `Prompt` passage, where the speaker decides **which NPC your tale is
+attached to** — the character the player has to walk up to and talk to.
+
+---
+
+## Names you can use
+
+Most characters answer to a short name as well as their full one. Any spelling in the **Write** column
+works and means the same character.
+
+| Character | Write | 
+|---|---|
+| The player | `You` · `Player` · `Me` |
+| Orlo Proudfoot | `Orlo` · `OrloProudfoot` |
+| Gandalf | `Gandalf` |
+| Lady Buttercup | `Buttercup` · `LadyButtercup` |
+| Delphinium Brandybuck | `Delphi` · `Delphy` · `Delphinium` · `DelphiniumBrandybuck` |
+| Nora Burrows | `Nora` · `NoraBurrows` |
+| Fosco Burrows | `Fosco` · `FoscoBurrows` |
+| Marigold Potts | `Marigold` · `MarigoldPotts` |
+| Old Noakes | `Noakes` · `OldNoakes` |
+| Nefi | `Nefi` |
+| Willow Took | `Willow` · `WillowTook` |
+| Hobson Hornblower | `Hobson` · `HobsonHornblower` |
+| Farmer Cotton | `Farmer` · `FarmerCotton` |
+| Daisy Took | `Daisy` · `DaisyTook` |
+| Lily Cotton | `Lily` · `LilyCotton` |
+| Young Tom Cotton | `Tom` · `TomCotton` · `YoungTomCotton` |
+| Rosie Cotton | `Rosie` · `RosieCotton` |
+| Sandyman | `Sandyman` |
+| The Assessor | `Assessor` |
+| Ladle | `Ladle` |
+
+**Capitalisation and spaces don't matter.** `Orlo`, `orlo`, `ORLO` and `Orlo Proudfoot` are all the
+same character. Write them however reads best to you — the examples here use ordinary capitalisation.
+
+> **Watch out for the Cottons.** There are four of them and the short names are not interchangeable.
+> `Farmer` is Farmer Cotton, `Tom` is Young Tom, `Lily` is Lily and `Rosie` is Rosie. There is no
+> plain `Cotton`.
+
+---
+
+## Writing a line for each character
+
+Any of these works as the first line of a `Dialogue` or `Exit` passage:
+
+```twee
+You: I was just passing through.
+Orlo: Why hullo there, $player!
+Gandalf: A wizard is never late, my dear hobbit.
+Buttercup: Mooo.
+Delphi: Oh, you simply must hear this.
+Nora: Down by the old mill, mostly.
+Fosco: Nora'll know. She always knows.
+Marigold: Fresh from the garden, that.
+Noakes: In my day we did it properly.
+Nefi: Now that's a fine bit of ironwork.
+Willow: I've been reading about that, actually.
+Hobson: Careful now, it's still hot.
+Farmer: Long day in the fields, that was.
+Daisy: Have you seen what Willow's done?
+Lily: Mind the step, dear.
+Tom: I'll race you to the bottom of the hill.
+Rosie: There's a pot on if you want one.
+Sandyman: Hmph.
+Assessor: Everything appears to be in order.
+Ladle: Woof!
+```
+
+---
+
+## The player
+
+`You`, `Player` and `Me` all mean the player character. They're interchangeable — pick whichever
+reads best in your file.
+
+**Example 1 — the player replying**
+
+```twee
+:: Dialogue Reply_1
+You: I've never seen a mushroom that colour.
+
+[[Ask what it's for->Dialogue Mushroom_Why]]
+```
+
+**Example 2 — the player's own name in the text.** Write `$player` and it becomes whatever the
+player called themselves. It works in anyone's dialogue, including their own.
+
+```twee
+:: Dialogue Hello_1
+Orlo: Why hullo there, $player!
+
+[[Hello, Orlo! Lovely day, isn't it?->Exit Farewell]]
+```
+
+---
+
+## Choosing which NPC a tale belongs to
+
+The speaker on the `Prompt` passage is the character the player talks to in order to start the tale.
+The text after the colon is what the player clicks — an action, not spoken words.
+
+**Example 1 — a tale that belongs to Orlo**
+
+```twee
+:: Prompt HelloOrlo
+Orlo: Say hello to Orlo
+
+[[Say hello->Dialogue Hello_1]]
+```
+
+**Example 2 — the same tale, but it's Nora the player has to find**
+
+```twee
+:: Prompt AskAboutMushrooms
+Nora: Ask Nora about the mushrooms
+
+[[Where should I look?->Dialogue Mushroom_Where]]
+```
+
+The prompt only ever appears on that one character. If you want two characters to be able to start
+the same story, you need two `Prompt` passages.
+
+---
+
+## Two characters in one conversation
+
+There's nothing to set up — just change the name at the start of each line. Passages alternate as
+often as you like.
+
+**Example 1 — a back-and-forth**
+
+```twee
+:: Dialogue Mushroom_1
+Nora: Down by the old mill, mostly.
+<!--Emote:Point-->
+
+:: Dialogue Mushroom_2
+You: I'll head there now.
+<!--Emote:Agree-->
+
+:: Exit Mushroom_3
+Nora: Bless you. I'll put the kettle on.
+<!--Emote:Delight-->
+```
+
+**Example 2 — a third character joining in.** A tale started by talking to Fosco can still have
+Nora speak in it.
+
+```twee
+:: Prompt AskFosco
+Fosco: Ask Fosco where Nora went
+
+[[Where's Nora got to?->Dialogue Fosco_1]]
+
+:: Dialogue Fosco_1
+Fosco: Down by the mill, I'd wager.
+
+[[I'll go and see.->Dialogue Nora_1]]
+
+:: Dialogue Nora_1
+Nora: Took you long enough!
+
+[[Sorry, Nora.->Exit Done]]
+```
+
+---
+
+## If a character says the wrong line
+
+A name the game doesn't recognise **doesn't stop the tale loading**. It quietly becomes the player
+instead. So the usual symptoms are:
+
+- The wrong character speaks a line.
+- A `Prompt` never appears on any NPC, because it got attached to the player.
+
+Check the BepInEx log for a line reading:
+
+```
+Could not find speaker: 'norra'. Defaulting to Player.
+```
+
+The name in quotes is what your file asked for, lowercased with spaces removed. Compare it against
+the table above.
+
+**Every line needs a colon.** A line with no `:` in it is treated as more of the *previous*
+speaker's words, not a new speaker:
+
+```twee
+Nora: Down by the old mill, mostly.
+Mind the nettles on the way.
+```
+
+That's Nora saying both lines — which is usually what you want. But it also means a missing colon
+silently merges two characters' lines together.
+
+---
+
+<details>
+<summary>Under the hood (for the technically curious)</summary>
+
+Speakers are resolved by `ArticyPackageLoader.GetSpeakerIDFromMessage`. The text before the first
+`:` has `$` and spaces stripped and is lowercased, then matched against a hard-coded `switch`; the
+result is an Articy object ID from the constants at the top of `TaleManager.cs`. No match logs a
+warning and returns `TaleManager.Player`.
+
+`$You` is accepted as a speaker because the `$` is stripped — it's not the variable substitution,
+which only handles `$player` in message text.
+
+`TaleManager.cs` also defines IDs for `VisitingHealer` and `NPC_00`–`NPC_03` which have **no
+matching case** in the switch, so they can't currently be used from a `.twee` file. `UNKNOWN` and
+`Player` share the same ID.
+
+The `TaleManager.NPCNameToID` dictionary is populated from the `NPC_`-prefixed fields only (four
+entries) and isn't consulted by the twee pipeline at all.
+
+</details>
