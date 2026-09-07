@@ -56,6 +56,7 @@ internal class ModdingToolsPlugin : BaseUnityPlugin
         PluginDirectory = Path.GetDirectoryName(Info.Location); 
 
         Configs.InitializeConfigs(Config);
+        TaleManager.RegisterLocationHotkeys();
         HotReloadManager.Initialize();
         ModdedSaveManager.Initialize();
         // StylingManager.Initialize();
@@ -160,6 +161,7 @@ internal class ModdingToolsPlugin : BaseUnityPlugin
     private void LateUpdate()
     {
         Hotkeys.Update();
+        TaleManager.Tick();
         
         ItemTypeManager.Tick();
         InventoryManager.Tick();

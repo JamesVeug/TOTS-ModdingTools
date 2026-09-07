@@ -1,4 +1,4 @@
-# NPC Names
+﻿# NPC Names
 
 Every line of dialogue starts with who's saying it:
 
@@ -108,29 +108,35 @@ Orlo: Why hullo there, $player!
 
 ## Choosing which NPC a tale belongs to
 
-The speaker on the `Prompt` passage is the character the player talks to in order to start the tale.
-The text after the colon is what the player clicks — an action, not spoken words.
+**Whoever speaks first in a conversation is the character the player has to talk to to start it.**
+There is nothing to write on the `Prompt` itself — it has no speaker. The wording of the link out of
+it is what the player clicks: an action, not spoken words.
 
-**Example 1 — a tale that belongs to Orlo**
+**Example 1 — a tale that belongs to Orlo,** because Orlo speaks the first line
 
 ```twee
 :: Prompt HelloOrlo
-Orlo: Say hello to Orlo
+[[Say hello to Orlo->Dialogue Hello_1]]
 
-[[Say hello->Dialogue Hello_1]]
+:: Dialogue Hello_1
+Orlo: Why hullo there, $player!
 ```
 
 **Example 2 — the same tale, but it's Nora the player has to find**
 
 ```twee
 :: Prompt AskAboutMushrooms
-Nora: Ask Nora about the mushrooms
+[[Ask Nora about the mushrooms->Dialogue Mushroom_Where]]
 
-[[Where should I look?->Dialogue Mushroom_Where]]
+:: Dialogue Mushroom_Where
+Nora: Down by the old mill, mostly.
 ```
 
 The prompt only ever appears on that one character. If you want two characters to be able to start
 the same story, you need two `Prompt` passages.
+
+> If a conversation opens with the **player** speaking, there is no NPC to hang the prompt on and
+> nobody offers it. Open with the NPC's line, and give the player their reply as the link.
 
 ---
 
@@ -156,13 +162,12 @@ Nora: Bless you. I'll put the kettle on.
 ```
 
 **Example 2 — a third character joining in.** A tale started by talking to Fosco can still have
-Nora speak in it.
+Nora speak in it. Everyone who speaks anywhere in the conversation is brought along automatically —
+you don't have to declare the cast anywhere.
 
 ```twee
 :: Prompt AskFosco
-Fosco: Ask Fosco where Nora went
-
-[[Where's Nora got to?->Dialogue Fosco_1]]
+[[Ask Fosco where Nora went->Dialogue Fosco_1]]
 
 :: Dialogue Fosco_1
 Fosco: Down by the mill, I'd wager.

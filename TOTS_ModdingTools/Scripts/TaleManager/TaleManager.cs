@@ -268,6 +268,10 @@ public static partial class TaleManager
                 APILogger.LogError("Failed to load tale '" + filePath + "': " + e);
             }
         }
+
+        // Effects are bound after every package is registered, so a behaviour can always resolve
+        // the node it is attached to.
+        ApplyDialogueLocations();
     }
 
     public static void AddTestDialogue()

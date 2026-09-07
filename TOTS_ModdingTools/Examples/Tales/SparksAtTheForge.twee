@@ -1,0 +1,120 @@
+﻿:: StoryTitle
+SparksAtTheForge
+
+
+:: StoryData
+{
+  "ifid": "5E1B93A6-47C2-4D80-9F3E-1A6C05B27D48",
+  "format": "Harlowe",
+  "format-version": "3.3.9",
+  "start": "Root SparksAtTheForge",
+  "zoom": 1
+}
+
+
+:: Root SparksAtTheForge {"position":"900,150","size":"100,100"}
+A conversation at Nefi's forge that Gandalf wanders into.
+Demonstrates character-specific emotes, a wide range of camera shots, and three
+characters in one conversation.
+
+[[AutoStart->Prompt AskNefi]]
+
+<!--TaskTrackingDisplayName:Sparks at the Forge-->
+<!--TaskTrackingDescription:Nefi is working on something and is not being coy about it.-->
+
+
+:: Prompt AskNefi {"position":"900,400","size":"100,100"}
+<!--Location:Nefi's Forge-->
+
+[[Ask Nefi what she's making->Dialogue Forge_Opening]]
+
+
+:: Dialogue Forge_Opening {"position":"900,475","size":"100,100"}
+Nefi: Mind the sparks, $player. Come to watch, or come to talk?
+
+[[What's on the anvil today?->Dialogue Forge_1]]
+[[You look busy. Shall I come back?->Dialogue Forge_Busy]]
+
+<!--Emote:Nefi_Talk01-->
+<!--CameraShot:R_Mid_Shot-->
+
+
+:: Dialogue Forge_1 {"position":"750,525","size":"100,100"}
+Nefi: Hinges. Forty of them, and every one wanted by Tuesday.
+
+[[Forty?->Dialogue Forge_2]]
+
+<!--Emote:Nefi_Hammerspin-->
+<!--CameraShot:R_Mid_Shot-->
+
+
+:: Dialogue Forge_Busy {"position":"1050,525","size":"100,100"}
+Nefi: Never too busy to talk, $player. The iron doesn't mind waiting.
+
+[[Then what's on the anvil?->Dialogue Forge_2]]
+
+<!--Emote:Nefi_Approval-->
+<!--CameraShot:R_Low_Mid-->
+
+
+:: Dialogue Forge_2 {"position":"900,650","size":"100,100"}
+Nefi: Forty. Old Noakes counted them out himself, twice, in case I doubted him.
+I did doubt him. He counted them a third time.
+
+[[That sounds like him.->Dialogue Gandalf_1]]
+[[Could I help at all?->Dialogue Gandalf_1]]
+
+<!--Emote:Nefi_Talk02-->
+<!--CameraShot:R_Close_Shot-->
+
+
+:: Dialogue Gandalf_1 {"position":"900,775","size":"100,100"}
+Gandalf: Forty hinges is a great many doors.
+
+[[Where did you come from?->Dialogue Gandalf_2]]
+[[Nobody heard you arrive.->Dialogue Gandalf_2]]
+
+<!--Emote:Gandalf_Talk01-->
+<!--CameraShot:L_Wide_Shot-->
+
+
+:: Dialogue Gandalf_2 {"position":"900,900","size":"100,100"}
+Gandalf: I have been standing here for some while. You were both very absorbed.
+
+[[We were, rather.->Dialogue Nefi_3]]
+
+<!--Emote:Gandalf_Pleased-->
+<!--CameraShot:L_High_Wide-->
+
+
+:: Dialogue Nefi_3 {"position":"900,1025","size":"100,100"}
+Nefi: He does that. Turns up the moment there's tea in the pot.
+
+[[Is there tea in the pot?->Dialogue Nefi_4]]
+[[I'll leave you to it.->Exit LeaveThemToIt]]
+
+<!--Emote:Nefi_Ponder-->
+<!--CameraShot:R_Reverse_Mid-->
+
+
+:: Dialogue Nefi_4 {"position":"750,1150","size":"100,100"}
+Nefi: There is always tea in the pot. Sit down before the pair of you fall down.
+
+[[Don't mind if I do.->Exit StayForTea]]
+
+<!--Emote:Welcome-->
+<!--CameraShot:R_High_Wide-->
+
+
+:: Exit StayForTea {"position":"750,1400","size":"100,100"}
+Gandalf: A wise decision. They are so rarely offered twice.
+
+<!--Emote:Gandalf_Approval-->
+<!--CameraShot:L_Two_Shot-->
+
+
+:: Exit LeaveThemToIt {"position":"1050,1275","size":"100,100"}
+Nefi: Suit yourself. Mind the sparks on your way past.
+
+<!--Emote:Nefi_Agree-->
+<!--CameraShot:R_Overhead-->

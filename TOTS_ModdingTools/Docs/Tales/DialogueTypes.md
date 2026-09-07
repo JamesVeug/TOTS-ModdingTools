@@ -1,9 +1,9 @@
-# Dialogue Types
+﻿# Dialogue Types
 
 A tale is a text file ending in `.twee`. You write it in [Twine](https://twinery.org) (or any text
 editor), drop it anywhere inside `BepInEx/plugins/`, and the game picks it up when it starts.
 
-This page covers **the five kinds of passage** a tale is built from. For the lists of names you can
+This page covers **the six kinds of passage** a tale is built from. For the lists of names you can
 put in a tale — NPCs, emotes, camera shots — see the other pages in this folder.
 
 ---
@@ -61,9 +61,9 @@ Two small extras:
 
 ---
 
-## The five types
+## The six types
 
-The first word of a passage title tells the game what that passage *is*. There are five choices:
+The first word of a passage title tells the game what that passage *is*. There are six choices:
 
 | Type | What it's for |
 |---|---|
@@ -71,6 +71,7 @@ The first word of a passage title tells the game what that passage *is*. There a
 | `SubQuest` | A step of the tale, with its own entry in the player's task tracker. |
 | `Prompt` | The option the player clicks when they talk to an NPC to begin the conversation. |
 | `Dialogue` | One thing a character says. Most of your file will be these. |
+| `Reward` | The NPC hands the player some items. |
 | `Exit` | The last thing said. Ends the conversation. |
 
 They nest, and they nest in that order:
@@ -80,7 +81,8 @@ Root                              the tale
 └── SubQuest                      a step of it
     └── Prompt                    "Say hello to Orlo"
         └── Dialogue              Orlo: "Why hullo there, ..."
-            └── Exit              Orlo: "It certainly is. Take care now!"
+            └── Reward            (two bottles of milk change hands)
+                └── Exit          Orlo: "It certainly is. Take care now!"
 ```
 
 Getting from one to the next is just a link. The rest of this page is one section per type.
@@ -96,8 +98,14 @@ One per file. It's the passage `"start"` points at. It doesn't say anything to t
 its text as a note to yourself.
 
 Give it a **name and description** with the two `TaskTracking` lines — that's what the player sees
-in their task tracker. Then link onward to your first `SubQuest` or `Prompt`. Nobody ever sees that
-link's wording, so `AutoStart` is the usual placeholder.
+in their task tracker. Then link onward to your first `SubQuest` or `Prompt`.
+
+> **A link's wording is only invisible when it points at something that starts a conversation** —
+> a `Root`, a `SubQuest`, or a `Dialogue` that names its own `Location`. Placeholders like
+> `AutoStart` are fine there. Point one at a `Dialogue` or `Exit` and the wording becomes a choice
+> the player actually reads, so write real words for those. A link into a `Prompt` is the one
+> exception in the other direction: nobody sees it, but it is what the player clicks, so it wants
+> real words too.
 
 **Example 1 — leading into a sub-quest**
 
@@ -111,8 +119,9 @@ Starting node for the tale. Auto-starts when the game loads.
 <!--TaskTrackingDescription:A friendly hello from Orlo.-->
 ```
 
-**Example 2 — skipping straight to the conversation.** A `SubQuest` is optional; if your tale is
-one short conversation, the `Root` can point at the `Prompt` directly.
+**Example 2 — skipping straight to the conversation.** A `SubQuest` is optional, and leaving it out
+is the usual choice for a short tale — one container, one lore book entry. A `Root` can point at
+several `Prompt`s, too.
 
 ```twee
 :: Root MushroomHunt
@@ -132,6 +141,11 @@ Use one for each step you want listed separately in the task tracker, with its o
 description. Like the `Root`, it says nothing itself — it just holds the conversation underneath it.
 
 `MainSubQuest` is an older spelling of exactly the same thing. Both work; `SubQuest` reads better.
+
+> **Every `Root` or `SubQuest` with a `TaskTrackingDisplayName` is its own entry in the lore book.**
+> Give the `Root` and a `SubQuest` the same name and the player sees the tale listed twice. Either
+> give them different names — the tale, then the step — or leave the `SubQuest` out entirely, which
+> is usually right for a tale that's one conversation.
 
 **Example 1 — a single step**
 
@@ -159,46 +173,63 @@ Holds the prompt below.
 <!--TaskTrackingDescription:Fosco will want to hear about this.-->
 ```
 
-To get from step 1 to step 2, link to `SubQuest Stage2_ReportBack` from the **last passage of step
-1's conversation** — not from the `SubQuest Stage1_FindNora` passage itself.
+> **Don't link a `Dialogue` or `Exit` into a `SubQuest`.** It hard-locks the conversation, because
+> it pulls a quest container into a running dialogue. Put your `Prompt`s under a single `Root` or
+> `SubQuest` instead.
 
 ---
 
 ## `Prompt` — how the player starts talking
 
-This is the line that appears in the list of things you can say when you walk up to an NPC. It
-decides **which NPC your tale belongs to**.
+This is the line that appears in the list of things you can say when you walk up to an NPC.
 
-- The **speaker** is that NPC.
-- The **text** is what the player clicks. It's a description of an action, not spoken words — write
-  "Say hello to Orlo", not "Hello!".
+**A prompt says nothing itself.** It is a signpost, so it has no `Speaker:` line and no words of its
+own — just the link out of it, and optionally a `TaskTracking` line.
 
-The game hides the prompt once the tale is finished, so a tale can't be replayed. You don't have to
-do anything for that.
+- **What the player clicks is the wording of the link out of the prompt.** It's a description of an
+  action, not spoken words — write `[[Say hello to Orlo->...]]`, not `[[Hello!->...]]`.
+- **Which NPC offers it** is whoever speaks first in the conversation it opens. Point the prompt at
+  a `Dialogue` with `Orlo:` on it and the prompt belongs to Orlo.
+- Optionally a `<!--TaskTrackingDescription:-->` of its own. **This is the line the player reads when
+  they track the tale.** Without one it inherits the description from the `Root` or `SubQuest` above
+  it, so setting it there is usually enough — but a tale with several prompts wants one each, so the
+  tracker says which step you're on.
+
+A prompt is offered once the tale reaches it, and hidden again once **that conversation** has been
+played through to an `Exit`, so it can't be repeated.
+
+> **A conversation can unlock the next one.** Link out of an `Exit` into another `Prompt` and that
+> prompt only starts being offered once the player has reached that ending. Link out of a different
+> ending and they get a different follow-up — or none. A `Prompt` linked from the `Root` is offered
+> from the moment the tale starts, which is how the first conversation of a tale usually works.
 
 **Example 1 — one way in**
 
 ```twee
 :: Prompt HelloOrlo
-Orlo: Say hello to Orlo
-
-[[Say hello->Dialogue Hello_1]]
+[[Say hello to Orlo->Dialogue Hello_1]]
 ```
 
-**Example 2 — a different NPC, and two openers to choose from**
+**Example 2 — a second conversation, unlocked by the first**
 
 ```twee
-:: Prompt AskAboutMushrooms
-Nora: Ask Nora about the mushrooms
+:: Exit SeeYouThere
+Orlo: Splendid! Come round whenever you're ready.
 
-[[Where should I look?->Dialogue Mushroom_Where]]
-[[Why do you need them?->Dialogue Mushroom_Why]]
+[[Unlock the visit->Prompt AtOrlosHouse]]
+
+
+:: Prompt AtOrlosHouse
+[[Take Orlo up on the invitation->Dialogue AtHome_1]]
+
+<!--TaskTrackingDescription:Orlo invited you round. Call in on him at home.-->
 ```
 
-> If your prompt never shows up in the game, the speaker name is the first thing to check. A name
-> the game doesn't recognise gets quietly swapped for the player, so the prompt ends up attached to
-> nobody. The log will have a line saying `Could not find speaker`. See [NpcNames.md](NpcNames.md) for the names
-> that work.
+> If your prompt never shows up in the game, the first thing to check is who speaks in the
+> conversation it leads to. A name the game doesn't recognise is quietly swapped for the player, and
+> a conversation where only the player speaks leaves the prompt attached to nobody. The log will
+> have a line saying `Could not find speaker`, or one saying the prompt has no NPC in it. See
+> [NpcNames.md](NpcNames.md) for the names that work.
 
 ---
 
@@ -235,6 +266,53 @@ Mind the nettles on the way, they're vicious this time of year.
 <!--Emote:Point-->
 <!--CameraShot:L_Mid_Shot-->
 ```
+
+---
+
+## `Reward` — handing something over
+
+Gives the player items, in the middle of a conversation, using the game's own hand-over: the NPC
+plays a giving animation, the player takes them, and the conversation carries straight on.
+
+A `Reward` **says nothing**. It has no speaker, no emote and no camera shot — write what the
+characters say in `Dialogue` passages either side of it. Anything you type in the passage is a note
+to yourself, and is never read out.
+
+List what it gives, one `ItemID` line per item. **Writing the same item twice gives two of it.**
+
+```twee
+:: Reward GiveMilk
+Orlo hands over a couple of bottles.
+
+<!--ItemID:Ingredient_Milk-->
+<!--ItemID:Ingredient_Milk-->
+
+[[Next.->Exit AtHomeFarewell]]
+```
+
+The item name is the `name` from its `*_itemType.json` — `Ingredient_Milk`, `Ingredient_Carrot`.
+Items you have added yourself work too. For a larger pile, put the count after the name rather than
+repeating the line:
+
+```twee
+<!--ItemID:Ingredient_Milk:6-->
+```
+
+**Who hands it over** is the NPC whose conversation it is. If somebody else should, say so:
+
+```twee
+<!--RewardGiver:Nora-->
+```
+
+Two things to know about the links:
+
+- **The link into a `Reward` is never read.** The hand-over starts by itself, so the passage before
+  it should be a `Dialogue` with a single link out. If you want the player to say something first,
+  give them their own `Dialogue` passage.
+- **The link out is where the tale goes next, and its wording is dropped.** Write `[[Next.->...]]`
+  or anything else; the hand-over runs itself and moves straight on, so nobody reads it. A second
+  link is the "it didn't fit" path, taken when the player's bags are too full to take the items —
+  the game posts them instead. Most tales don't need one.
 
 ---
 
@@ -279,16 +357,19 @@ The `<!--...-->` lines only do anything on certain types. On any other type they
 | Instruction | Works on | Does what |
 |---|---|---|
 | `<!--TaskTrackingDisplayName:...-->` | `Root`, `SubQuest` | The name in the player's task tracker |
-| `<!--TaskTrackingDescription:...-->` | `Root`, `SubQuest` | The description under it |
+| `<!--TaskTrackingDescription:...-->` | `Root`, `SubQuest`, `Prompt` | The description under it — and what the player reads when tracking |
 | `<!--Emote:...-->` | `Dialogue`, `Exit` | The animation the speaker plays — see [Emotes.md](Emotes.md) |
 | `<!--CameraShot:...-->` | `Dialogue`, `Exit` | How the camera frames the line — see [CameraShots.md](CameraShots.md) |
+| `<!--Location:...-->` | `Prompt`, `Dialogue`, `Exit` | Where this conversation happens — see [Locations.md](Locations.md) |
+| `<!--ItemID:...-->` | `Reward` | An item to hand over. Repeat the line for more than one |
+| `<!--RewardGiver:...-->` | `Reward` | Who hands it over, if not the NPC whose conversation it is |
 
 ---
 
 ## If something isn't working
 
 **Nothing loads at all, or the log mentions `Articy type not implemented`.**
-A passage title starts with a word that isn't one of the five types, or is capitalised differently.
+A passage title starts with a word that isn't one of the six types, or is capitalised differently.
 
 **A passage seems to be skipped.**
 The game only builds passages it can reach by following links from the `"start"` passage. An
@@ -324,17 +405,31 @@ Other things worth knowing:
 
 The types map onto the game's Articy node classes: `Root` → `QuestRoot` (as
 `QuestType.PrimaryTale`), `MainSubQuest`/`SubQuest` → `MainSubQuest`, `Prompt` →
-`QuestDialoguePrompt`, `Dialogue` → `NPCDialogue`, `Exit` → `NPCDialogueGoodbye`.
+`QuestDialoguePrompt`, `Dialogue` → `NPCDialogue`, `Exit` → `NPCDialogueGoodbye`, `Reward` →
+`RewardSequence`. A `Dialogue` that names a `Location` additionally gets a `QuestDialogueForced`
+container built around it — that is the node the location is registered against, and the game starts
+it by itself as soon as the conversation before it finishes.
 
-The nesting is decided by a rank per type — `Root` 3, `SubQuest` 2, `Prompt` 1, `Dialogue`/`Exit` 0.
-A link from a higher rank to a lower one descends into that node as a child; anything else chains on
-as the next node in sequence. When a branch ends, completion is passed back up to the enclosing
-container so the quest can be marked finished.
+The nesting is decided by a rank per type — `Root` 3, `SubQuest` 2, `Prompt`/`QuestDialogueForced` 1,
+`Dialogue`/`Exit`/`Reward` 0. A link from a higher rank to a lower one descends into that node as a
+child; a link between two nodes of rank 0 chains them in sequence. A link from rank 0 to a container
+is a hand-off: the line leaves through its own conversation's output pin, and that pin starts the
+next container. Each hand-off gets a pin of its own, because a quest completes through the single
+pin the flow left by and only that pin's connections are followed — which is what makes unlocking
+work branch by branch. When a branch simply ends, completion goes to the container's *first* pin so
+the tale can finish.
 
-Prompts get the condition `Player.InQuestLockdown == false && !IsQuestComplete("<root technical
-name>")` generated automatically; it can't currently be overridden. A passage's technical name is
-`<StoryTitle>_<PassageTitle>` with spaces replaced by underscores, which is also what a voice-line
-`.wav` has to be named after.
+Whether a prompt is offered is decided by the flow, not by a condition: `QuestDialogueManager` only
+hears about a prompt once its own quest activates. (Prompts do get a
+`Player.InQuestLockdown == false && !IsQuestComplete(...)` condition generated, but pin scripts are
+dispatched by a numeric handler id the game generates at build time, so a hand-written one never
+runs.) A passage's technical name is `<StoryTitle>_<PassageTitle>` with spaces replaced by
+underscores, which is also what a voice-line `.wav` has to be named after.
+
+A `Reward` has no "give the player an item" call to lean on — the game grants items only through a
+key into its `RewardsDatabase`. So each `Reward` passage adds an entry to that database
+(`TaleManager_Rewards.cs`) and, the instant the flow pauses on the node, queues it and points the
+`Reward.*` Articy globals at it, which is what the ceremony reads.
 
 Source: `Scripts/TaleManager/TweeFile.cs` and `Scripts/TaleManager/ArticyPackageLoader.cs`.
 

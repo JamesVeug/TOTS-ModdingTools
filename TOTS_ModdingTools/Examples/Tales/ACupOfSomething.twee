@@ -1,0 +1,121 @@
+﻿:: StoryTitle
+ACupOfSomething
+
+
+:: StoryData
+{
+  "ifid": "9F2A6D50-3B84-4E17-A0C6-D251398BE74C",
+  "format": "Harlowe",
+  "format-version": "3.3.9",
+  "start": "Root ACupOfSomething",
+  "zoom": 1
+}
+
+
+:: Root ACupOfSomething {"position":"900,150","size":"100,100"}
+A short social tale with three endings and no sub-quest.
+Demonstrates a Root leading straight to a Prompt, the player speaking in their
+own right, all three ways of writing the player, and a branch where every
+ending goes somewhere different.
+
+[[AutoStart->Prompt AskDelphi]]
+
+<!--TaskTrackingDisplayName:A Cup of Something-->
+<!--TaskTrackingDescription:Delphinium has invited you in, and will not take no for an answer.-->
+
+
+:: Prompt AskDelphi {"position":"900,275","size":"100,100"}
+[[Pass the time of day with Delphinium->Dialogue Tea_1]]
+
+<!--Location:Delphinium Underhill's Home-->
+
+
+:: Dialogue Tea_1 {"position":"900,400","size":"100,100"}
+Delphi: Oh, you simply must hear this.
+No, come in first. I'm not telling it on a doorstep.
+
+[[Go on then.->Dialogue Tea_2]]
+[[I can't stop long.->Dialogue Tea_Short]]
+
+<!--Emote:Talk-->
+<!--CameraShot:L_Mid_Shot-->
+
+
+:: Dialogue Tea_2 {"position":"750,525","size":"100,100"}
+Delphi: Rosie Cotton. At the market. With a pumpkin the size of a cartwheel.
+
+[[A pumpkin?->Dialogue Tea_3]]
+
+<!--Emote:Talk02-->
+<!--CameraShot:L_Mid_Shot-->
+
+
+:: Dialogue Tea_Short {"position":"1050,525","size":"100,100"}
+You: I really can't, Delphi. Another time?
+
+[[But I'll hear it eventually.->Dialogue Tea_3]]
+
+<!--Emote:Apologetic-->
+<!--CameraShot:R_Mid_Shot-->
+
+
+:: Dialogue Tea_3 {"position":"900,650","size":"100,100"}
+Delphi: A pumpkin. She'd not say a word about where it came from, either.
+
+[[Maybe she grew it.->Dialogue Rosie_1]]
+[[That's not much of a story, Delphi.->Dialogue Rosie_1]]
+
+<!--Emote:Mischief-->
+<!--CameraShot:L_Reverse_Mid-->
+
+
+:: Dialogue Rosie_1 {"position":"900,775","size":"100,100"}
+Rosie: I grew it, Delphinium. In my garden. Where I grow things.
+
+[[Ah.->Dialogue Delphi_4]]
+[[How long have you been standing there?->Dialogue Delphi_4]]
+
+<!--Emote:Deadpan-->
+<!--CameraShot:R_Close_Shot-->
+
+
+:: Dialogue Delphi_4 {"position":"900,900","size":"100,100"}
+Delphi: Long enough, evidently.
+
+[[Nobody say anything.->Dialogue Delphi_5]]
+
+<!--Emote:Embarrassed-->
+<!--CameraShot:L_Low_Mid-->
+
+
+:: Dialogue Delphi_5 {"position":"900,1025","size":"100,100"}
+Delphi: Well. There's a pot on, and there's three of us, and I've been thoroughly
+put in my place. Where shall we have it, $player?
+
+[[The garden, while it's fine.->Exit GardenTea]]
+[[Inside, out of the wind.->Exit IndoorTea]]
+[[I'll leave you two to it.->Exit Excuses]]
+
+<!--Emote:Question-->
+<!--CameraShot:L_Two_Shot-->
+
+
+:: Exit GardenTea {"position":"700,1275","size":"100,100"}
+Rosie: The garden, then. And I'll not hear another word about pumpkins.
+
+<!--Emote:Pleased-->
+<!--CameraShot:R_Wide_Shot-->
+
+
+:: Exit IndoorTea {"position":"900,1275","size":"100,100"}
+Delphi: Inside it is. Mind the step, you two.
+
+<!--Emote:Welcome-->
+<!--CameraShot:L_Mid_Shot-->
+
+
+:: Exit Excuses {"position":"1100,1150","size":"100,100"}
+Me: Another time. I'd only be in the way.
+
+<!--Emote:Shy-->
+<!--CameraShot:R_Reverse_Mid-->

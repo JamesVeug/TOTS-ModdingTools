@@ -27,6 +27,16 @@ public static class ArticyFactory
         return ownerId * 10UL + 2UL;
     }
 
+    /// <summary>
+    /// A second output pin, for the one node that needs two: a <see cref="RewardSequence"/> leaves
+    /// through pin 0 when the hand-over succeeded and pin 1 when it did not. Derived from the owner
+    /// like the other two, so it stays distinct and clear of the game's own id range.
+    /// </summary>
+    public static ulong OutputPinId2(ulong ownerId)
+    {
+        return ownerId * 10UL + 3UL;
+    }
+
     public static QuestRoot CreateQuestRoot(ulong id, ArticyObject parentNode, string technicalName, string trackingName, string trackingDescription, QuestType questType)
     {
         QuestRoot rootNode = ScriptableObject.CreateInstance<QuestRoot>();
@@ -430,7 +440,7 @@ public static class ArticyFactory
         return bye;
     }
 
-    public static QuestDialoguePrompt CreateQuestDialoguePrompt(ulong id, ArticyObject parentNode, string technicalName, string menuText, ulong triggerNPC, List<ulong> characters, string condition = "Player.InQuestLockdown == false")
+    public static QuestDialoguePrompt CreateQuestDialoguePrompt(ulong id, ArticyObject parentNode, string technicalName, string menuText, ulong triggerNPC, List<ulong> characters, string condition = "Player.InQuestLockdown == false", string taskDescription = "")
     {
         QuestDialoguePrompt rootNode = ScriptableObject.CreateInstance<QuestDialoguePrompt>();
         rootNode.id = id;
@@ -526,7 +536,10 @@ public static class ArticyFactory
         template.value.mTaskTrackerStep = new ArticyValueTaskTrackerStepFeature();
         template.value.TaskTrackerStep = new TaskTrackerStepFeature();
         template.value.TaskTrackerStep.mOwnerId = rootNode.id;
-        template.value.TaskTrackerStep.mLocaKey_TaskTrackerDescription = "No task tracker description set.";
+        // This, not the quest root's description, is what the player reads when they track the
+        // tale - so an empty one shows a placeholder in the tracker.
+        template.value.TaskTrackerStep.mLocaKey_TaskTrackerDescription =
+            string.IsNullOrEmpty(taskDescription) ? "No task tracker description set." : taskDescription;
         template.value.TaskTrackerStep.mTaskTrackerCharacters = new ArticyValueArticyModelList()
         {
             listIds = characters.Where(a=>a != TaleManager.Player).ToArray()
@@ -546,9 +559,206 @@ public static class ArticyFactory
         return rootNode;
     }
 
-    public static void GoToNext(this IOutputPinsOwner dialogue, IInputPinsOwner other)
+    /// <summary>
+    /// Chains one node to the next: this node's output pin fires the other's input pin.
+    /// <paramref name="outputPinIndex"/> is only ever non-zero for a <see cref="RewardSequence"/>,
+    /// whose second pin is the "the player could not take it" branch.
+    /// </summary>
+    /// <summary>
+    /// Creates a QuestDialogueForced - a conversation the game starts by itself the frame its quest
+    /// activates, with no prompt for the player to pick. This is how a tale relocates part-way
+    /// through: the conversation before it ends, its container's output pin fires this one's input
+    /// pin, and the staging registered against *this* node's id moves the whole cast before the
+    /// first line is spoken. The game chains conversations exactly this way - 22 shipped
+    /// container-to-container edges do it, and the guided-tour tale strings ten of them together.
+    ///
+    /// The template carries five features and its OwnerId setter fans out to every one of them, so
+    /// all five must exist before the id is assigned. Note what is *not* there: no TriggerNPC, no
+    /// condition, and no TaskTrackerStep - a forced conversation cannot carry a tracker line of its
+    /// own, so the enclosing Root/SubQuest description is what the player keeps reading.
+    /// </summary>
+    public static QuestDialogueForced CreateQuestDialogueForced(ulong id, ArticyObject parentNode, string technicalName, List<ulong> characters)
     {
-        (dialogue.GetOutputPins()[0] as OutputPin).Connections.Add(new OutgoingConnection()
+        QuestDialogueForced forced = ScriptableObject.CreateInstance<QuestDialogueForced>();
+        forced.id = id;
+        forced.parentId = parentNode.id;
+        forced.technicalName = technicalName;
+        forced.mAttachments = new ArticyValueArticyModelList();
+        forced.mAttachments.listIds = [];
+        forced.mAttachments.list = new List<ArticyObject>();
+        forced.childrenIds = new List<ulong>();
+        forced.children = new List<ArticyObject>();
+        forced.mInputPins = new ArticyValueListInputPin();
+        forced.mInputPins.SetValue(new List<InputPin>()
+        {
+            new InputPin()
+            {
+                id = InputPinId(forced.id),
+                mOwner = forced.id,
+                mOwnerInstanceId = 0,
+                mText = new ArticyValueArticyScriptCondition()
+                {
+                    value = new ArticyScriptCondition() { mRawScript = "" }
+                },
+                mConnections = new ArticyValueListOutgoingConnection()
+                {
+                    value = new List<OutgoingConnection>()
+                }
+            }
+        });
+        forced.mOutputPins = new ArticyValueListOutputPin();
+        forced.mOutputPins.SetValue(new List<OutputPin>()
+        {
+            new OutputPin()
+            {
+                id = OutputPinId(forced.id),
+                mOwner = forced.id,
+                mOwnerInstanceId = 0,
+                mText = new ArticyValueArticyScriptInstruction()
+                {
+                    value = new ArticyScriptInstruction() { mRawScript = "" }
+                },
+                mConnections = new ArticyValueListOutgoingConnection()
+                {
+                    value = new List<OutgoingConnection>()
+                }
+            }
+        });
+
+        ArticyValueQuestDialogueForcedTemplate template = new ArticyValueQuestDialogueForcedTemplate();
+        template.value = new QuestDialogueForcedTemplate();
+        forced.mTemplate = template;
+
+        template.value.mQuestElement = new ArticyValueQuestElementFeature();
+        template.value.QuestElement = new QuestElementFeature();
+        template.value.QuestElement.mOwnerId = forced.id;
+
+        // The marker QuestDialogueManager type-tests to tell a forced conversation from a prompt.
+        // It holds nothing else - the whole feature is one dummy bool.
+        template.value.mQuestDialogueForced = new ArticyValueQuestDialogueForcedFeature();
+        template.value.QuestDialogueForced = new QuestDialogueForcedFeature();
+        template.value.QuestDialogueForced.mOwnerId = forced.id;
+
+        // Load-bearing for the move: the dialogue handle freezes this list as its cast and warps
+        // exactly these characters to the staged spot.
+        template.value.mDialogueSpeakers = new ArticyValueDialogueSpeakersFeature();
+        template.value.DialogueSpeakers = new DialogueSpeakersFeature();
+        template.value.DialogueSpeakers.mOwnerId = forced.id;
+        template.value.DialogueSpeakers.mLocationOrderOverride = new ArticyValueArticyModelList();
+        template.value.DialogueSpeakers.mLocationOrderOverride.list = new List<ArticyObject>();
+        template.value.DialogueSpeakers.mLocationOrderOverride.listIds = [];
+        template.value.DialogueSpeakers.mSpeakers = new ArticyValueArticyModelList()
+        {
+            listIds = characters.ToArray(),
+        };
+
+        // Left empty deliberately: the Articy-side Spot is populated on none of the 206 shipped
+        // forced dialogues. Staging goes through DialogueManager.AddLocator instead.
+        template.value.mDialogueLocation = new ArticyValueDialogueLocationFeature();
+        template.value.DialogueLocation = new DialogueLocationFeature();
+        template.value.DialogueLocation.mOwnerId = forced.id;
+        template.value.DialogueLocation.mSpot = new ArticyValueArticyObject() { objectRef = 0UL };
+
+        template.value.mNodeTransition = new ArticyValueNodeTransitionFeature();
+        template.value.NodeTransition = new NodeTransitionFeature();
+        template.value.NodeTransition.mOwnerId = forced.id;
+
+        return forced;
+    }
+
+    /// <summary>
+    /// Creates a RewardSequence - the game's own "the NPC hands you something" ceremony, as a flow
+    /// fragment inside a conversation. The node before it advances into it with no choice shown to
+    /// the player (the response the game builds for it has empty menu text), the giver plays a
+    /// gift-give emote, the items land, the player plays a gift-receive emote, and the flow carries
+    /// on.
+    ///
+    /// It needs two output pins: pin 0 is taken when the hand-over succeeded, pin 1 when it did not
+    /// - a full backpack, say. Nothing happens at all unless a matching reward was queued and the
+    /// Reward.* globals set first; see TaleManager_Rewards.
+    /// </summary>
+    public static RewardSequence CreateRewardSequence(ulong id, ArticyObject parentNode, string technicalName, ulong giverEmote, ulong receiverEmote)
+    {
+        RewardSequence reward = ScriptableObject.CreateInstance<RewardSequence>();
+        reward.id = id;
+        reward.parentId = parentNode.id;
+        reward.technicalName = technicalName;
+        reward.childrenIds = new List<ulong>();
+        reward.children = new List<ArticyObject>();
+        reward.mInputPins = new ArticyValueListInputPin();
+        reward.mInputPins.SetValue(new List<InputPin>()
+        {
+            new InputPin()
+            {
+                id = InputPinId(reward.id),
+                mOwner = reward.id,
+                mOwnerInstanceId = 0,
+                mText = new ArticyValueArticyScriptCondition()
+                {
+                    value = new ArticyScriptCondition() { mRawScript = "" }
+                },
+                mConnections = new ArticyValueListOutgoingConnection()
+                {
+                    value = new List<OutgoingConnection>()
+                }
+            }
+        });
+        reward.mOutputPins = new ArticyValueListOutputPin();
+        reward.mOutputPins.SetValue(new List<OutputPin>()
+        {
+            // [0] the hand-over worked
+            new OutputPin()
+            {
+                id = OutputPinId(reward.id),
+                mOwner = reward.id,
+                mOwnerInstanceId = 0,
+                mText = new ArticyValueArticyScriptInstruction()
+                {
+                    value = new ArticyScriptInstruction() { mRawScript = "" }
+                },
+                mConnections = new ArticyValueListOutgoingConnection()
+                {
+                    value = new List<OutgoingConnection>()
+                }
+            },
+            // [1] it did not
+            new OutputPin()
+            {
+                id = OutputPinId2(reward.id),
+                mOwner = reward.id,
+                mOwnerInstanceId = 0,
+                mText = new ArticyValueArticyScriptInstruction()
+                {
+                    value = new ArticyScriptInstruction() { mRawScript = "" }
+                },
+                mConnections = new ArticyValueListOutgoingConnection()
+                {
+                    value = new List<OutgoingConnection>()
+                }
+            }
+        });
+
+        ArticyValueRewardSequenceTemplate template = new ArticyValueRewardSequenceTemplate();
+        template.value = new RewardSequenceTemplate();
+        reward.mTemplate = template;
+
+        template.value.mRewardSequence = new ArticyValueRewardSequenceFeature();
+        template.value.RewardSequence = new RewardSequenceFeature();
+        template.value.RewardSequence.mOwnerId = reward.id;
+        template.value.RewardSequence.mRewardGiverEmote = new ArticyValueArticyObject() { objectRef = giverEmote };
+        template.value.RewardSequence.mRewardReceiverEmote = new ArticyValueArticyObject() { objectRef = receiverEmote };
+        // Only read when the reward offers a choice of item, which a tale's never does.
+        template.value.RewardSequence.mItemStage = new ArticyValueArticyObject() { objectRef = 0UL };
+        template.value.RewardSequence.mInventoryNameLocalisationKey = "";
+
+        parentNode.childrenIds.Add(reward.id);
+        parentNode.children.Add(reward);
+        return reward;
+    }
+
+    public static void GoToNext(this IOutputPinsOwner dialogue, IInputPinsOwner other, int outputPinIndex = 0)
+    {
+        (dialogue.GetOutputPins()[outputPinIndex] as OutputPin).Connections.Add(new OutgoingConnection()
         {
             mTargetPin = (other.GetInputPins()[0] as InputPin).id,
             mTarget = new ArticyValueArticyObject()
@@ -557,20 +767,92 @@ public static class ArticyFactory
             }
         });
     }
+
+    /// <summary>True if this node's first output pin - the one a branch that simply ends uses -
+    /// leads anywhere already.</summary>
+    public static bool HasOutgoingConnections(this IOutputPinsOwner node)
+    {
+        return (node.GetOutputPins()[0] as OutputPin).Connections.Count > 0;
+    }
+
+    /// <summary>
+    /// Adds an output pin to a container and returns its index, or -1 if it could not.
+    ///
+    /// This is what makes one conversation unlock another *branch by branch*. A quest completes
+    /// through the one pin the flow left by, and only that pin's connections are followed - so
+    /// giving each hand-off its own pin means saying "another time" leads nowhere while saying yes
+    /// opens the next conversation, even though both end the same conversation.
+    ///
+    /// GetOutputPins() hands back a copy of the list, so the pin has to go into the node's own.
+    /// </summary>
+    public static int AddOutputPin(ArticyObject node)
+    {
+        List<OutputPin> pins = GetOutputPinList(node);
+        // Pin ids are derived from the owner id (see OutputPinId), which leaves room for the base
+        // output pin and seven more. A conversation with eight ways out is not a real tale.
+        if (pins == null || pins.Count >= 8)
+        {
+            return -1;
+        }
+
+        OutputPin pin = new OutputPin()
+        {
+            id = OutputPinId(node.id) + (ulong)pins.Count,
+            mOwner = node.id,
+            mOwnerInstanceId = 0,
+            mText = new ArticyValueArticyScriptInstruction()
+            {
+                value = new ArticyScriptInstruction() { mRawScript = "" }
+            },
+            mConnections = new ArticyValueListOutgoingConnection()
+            {
+                value = new List<OutgoingConnection>()
+            }
+        };
+
+        List<OutputPin> updated = new List<OutputPin>(pins);
+        updated.Add(pin);
+
+        if (node is Articy.Tots.Dialogue dialogue)
+        {
+            dialogue.mOutputPins.SetValue(updated);
+        }
+        else if (node is FlowFragment fragment)
+        {
+            fragment.mOutputPins.SetValue(updated);
+        }
+
+        return updated.Count - 1;
+    }
+
+    private static List<OutputPin> GetOutputPinList(ArticyObject node)
+    {
+        if (node is Articy.Tots.Dialogue dialogue)
+        {
+            return dialogue.mOutputPins.GetValue();
+        }
+
+        if (node is FlowFragment fragment)
+        {
+            return fragment.mOutputPins.GetValue();
+        }
+
+        return null;
+    }
     
     /// <summary>
     /// Connects <paramref name="child"/>'s output pin to <paramref name="parentContainer"/>'s output
     /// pin so completion "bubbles up" — reaching the end of a dialogue branch fires the enclosing
     /// quest's output pin, letting the quest complete instead of staying offered forever.
     /// </summary>
-    public static void GoToParentOutput(this IOutputPinsOwner child, IOutputPinsOwner parentContainer)
+    public static void GoToParentOutput(this IOutputPinsOwner child, IOutputPinsOwner parentContainer, int outputPinIndex = 0, int parentOutputPinIndex = 0)
     {
-        (child.GetOutputPins()[0] as OutputPin).Connections.Add(new OutgoingConnection()
+        (child.GetOutputPins()[outputPinIndex] as OutputPin).Connections.Add(new OutgoingConnection()
         {
-            mTargetPin = (parentContainer.GetOutputPins()[0] as OutputPin).id,
+            mTargetPin = (parentContainer.GetOutputPins()[parentOutputPinIndex] as OutputPin).id,
             mTarget = new ArticyValueArticyObject()
             {
-                objectRef = parentContainer.GetOutputPins()[0].Owner,
+                objectRef = parentContainer.GetOutputPins()[parentOutputPinIndex].Owner,
             }
         });
     }

@@ -35,6 +35,23 @@ public static partial class TaleManager
         }
 
         APILogger.LogVerbose("DialoguePlayer.OnFlowPlayerPaused: " + text);
+
+        // A tale's Reward node hands over items using the game's own ceremony, which reads what to
+        // give out of the Reward.* globals. This method is where the game decides it has landed on
+        // a reward node, so setting them from a prefix is early enough - and late enough that the
+        // giver is on stage. Being here also means a reward is only ever prepared when the flow
+        // genuinely reaches it, so a branch the player never takes gives nothing.
+        if (aObject is ArticyObject articyObject && TaleManager.IsTaleReward(articyObject.id))
+        {
+            try
+            {
+                TaleManager.PrepareTaleReward(articyObject.id);
+            }
+            catch (Exception e)
+            {
+                APILogger.LogError("Could not prepare the reward on '" + articyObject.technicalName + "': " + e);
+            }
+        }
     }
 
     [HarmonyPatch(typeof(DialogueManager), "TotS.Speech.DialoguePlayer.IInternalDialogueManager.ShowDialogueLine")]

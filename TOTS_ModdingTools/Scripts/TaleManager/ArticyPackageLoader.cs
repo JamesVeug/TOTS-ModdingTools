@@ -16,9 +16,10 @@ public static class ArticyPackageLoader
         { "MainSubQuest", typeof(MainSubQuest) },
         { "SubQuest", typeof(MainSubQuest) }, // alias for the natural spelling
         { "Prompt", typeof(QuestDialoguePrompt) },
-        { "Exit", typeof(NPCDialogueGoodbye) }
+        { "Exit", typeof(NPCDialogueGoodbye) },
+        { "Reward", typeof(RewardSequence) }
     };
-    
+
     private static ulong NextID = 69_000_000UL;
 
     private static Type GetTypeFromPassage(TweeFile.Passage passage)
@@ -35,10 +36,26 @@ public static class ArticyPackageLoader
         {
             return type;
         }
-        
+
         string types = string.Join(", ", articyTypeMapping.Keys);
-        
+
         throw new NotImplementedException("Articy type not implemented: " + typeName + ". Implement one of the following types: " + types);
+    }
+
+    /// <summary>
+    /// True if reaching this passage ends the conversation the flow is in and begins a new one.
+    /// That is every container (Root, SubQuest, Prompt), and also a line of dialogue that names its
+    /// own <c>Location</c> - the game can only stage a conversation as it starts, so a line that
+    /// moves the cast has to be the first line of a conversation of its own.
+    /// </summary>
+    private static bool StartsNewConversation(TweeFile.Passage passage)
+    {
+        if (GetNodeTypeRanking(GetTypeFromPassage(passage)) >= 1)
+        {
+            return true;
+        }
+
+        return !string.IsNullOrEmpty(GetLocationFromComments(passage.Comments));
     }
 
     private static ArticyObject GetContainer()
@@ -58,7 +75,7 @@ public static class ArticyPackageLoader
         public ArticyObject Parent;
         public TransitionData TransitionData;
     }
-    
+
     public static ArticyPackage FromTweeFile(string filePath)
     {
         // Load all passages from the tween file
@@ -68,64 +85,104 @@ public static class ArticyPackageLoader
         List<ArticyObject> parents = new List<ArticyObject>();
         ArticyObject container = TaleManager.GetArticyObject<ArticyObject>(72057602627862745UL); // Parent of Global_StartTales
         parents.Add(container); // Push starting node so all tales start from somewhere
-        
+
         List<ArticyObject> objects = new List<ArticyObject>();
         List<string> parsedPassages = new List<string>();
-
-        
-        // Queue<QueuedPassage> passagesToParse = new Queue<QueuedPassage>();
-        // passagesToParse.Enqueue(new QueuedPassage()
-        // {
-        //     Passage = tweeFile.StartingPassageRef,
-        //     Parent = container, // This node contains this passage
-        //     TransitionData = new TransitionData()
-        //     {
-        //         NodeTransitioningFrom = container.Id
-        //     }
-        // });
+        // The nearest enclosing tale/step description, used for prompts that do not set their own.
+        string currentTaskDescription = "";
+        // The NPC whose conversation we are currently inside, used by a Reward to know who is
+        // handing the items over.
+        ulong currentConversationNPC = TaleManager.Player;
+        // The scene containers built for located lines, so two branches arriving at the same scene
+        // join it rather than each building their own.
+        Dictionary<string, ArticyObject> sceneContainers = new Dictionary<string, ArticyObject>();
 
         // previousPassage is null for the root; TaleManager.LoadAllTales wires the root to
         // Global_StartTales' output pin after the package is built (mirrors AddTestDialogue).
-        ParsePassage(tweeFile.StartingPassageRef, null, null);
-        ArticyObject ParsePassage(TweeFile.Passage passage, ArticyObject previousPassage, TweeFile.Passage.MenuOption transitionMenuOption)
+        ParsePassage(tweeFile.StartingPassageRef, null, null, 0, false);
+        ArticyObject ParsePassage(TweeFile.Passage passage, ArticyObject previousNode, TweeFile.Passage.MenuOption transitionMenuOption, int previousOutputPin, bool insideOwnScene)
         {
-            ArticyObject node = CreateObjectFromPassage(tweeFile.StoryTitle, passage, transitionMenuOption);
+            ulong enclosingConversationNPC = currentConversationNPC;
+
+            // A line that names its own Location becomes a conversation of its own, wrapped in a
+            // QuestDialogueForced the game starts by itself. Everything downstream then belongs to
+            // that conversation, staged where the author asked for.
+            string sceneName = insideOwnScene ? "" : SceneContainerName(passage);
+            if (sceneName.Length > 0)
+            {
+                if (sceneContainers.TryGetValue(sceneName, out ArticyObject builtScene))
+                {
+                    // Another branch already built this scene; join it rather than build a second.
+                    ConnectToPrevious(previousNode, builtScene, previousOutputPin);
+                    return builtScene;
+                }
+
+                ArticyObject locationContainer = CreateLocationContainer(passage, sceneName);
+                objects.Add(locationContainer);
+                sceneContainers[sceneName] = locationContainer;
+                ArticyObject containerParent = FindEnclosingContainer(locationContainer);
+                ConnectToPrevious(previousNode, locationContainer, previousOutputPin);
+                parents.Add(locationContainer);
+
+                // The passage itself is now the first line of that new conversation.
+                ArticyObject firstLine = ParsePassage(passage, locationContainer, transitionMenuOption, 0, true);
+
+                if (containerParent != null && !(locationContainer as IOutputPinsOwner).HasOutgoingConnections())
+                {
+                    (locationContainer as IOutputPinsOwner).GoToParentOutput(containerParent as IOutputPinsOwner);
+                }
+
+                parents.Remove(locationContainer);
+                currentConversationNPC = enclosingConversationNPC;
+                return firstLine;
+            }
+
+            // The line after a Reward must carry no menu text. When the ceremony finishes the game
+            // only moves on if the single response waiting for it has nothing written on it - with
+            // wording it treats it as a choice, waits for a click that can never come, and the
+            // conversation locks up with the player standing there. So the wording of the link out
+            // of a Reward is deliberately dropped.
+            ArticyObject node = CreateObjectFromPassage(tweeFile.StoryTitle, passage,
+                previousNode is RewardSequence ? null : transitionMenuOption);
             objects.Add(node);
             parsedPassages.Add(passage.ID);
 
-            // The innermost node still being built (parents[0] is the top-level container, which owns
-            // no flow pins) — this node's branch has to bubble its completion back up to it.
-            ArticyObject enclosingContainer = parents.Count > 1 ? parents[parents.Count - 1] : null;
+            // Bubble completion to the node's *actual* Articy parent, not simply the innermost open
+            // container. The two can differ - GetArticyObjectParent picks by rank, so a node whose
+            // rank matches the innermost container is parented further out - and when they disagree
+            // the chain breaks: nothing ever completes, the quest sits in progress forever and its
+            // prompt stops being offered. parents[0] is the top-level container, which owns no flow
+            // pins, so a node parented there has nothing to bubble to.
+            ArticyObject enclosingContainer = FindEnclosingContainer(node);
 
             bool typeContainsChildren = node.GetType() == typeof(QuestRoot)
                                        || node.GetType() == typeof(MainSubQuest)
-                                       || node.GetType() == typeof(QuestDialoguePrompt);
+                                       || node.GetType() == typeof(QuestDialoguePrompt)
+                                       || node.GetType() == typeof(QuestDialogueForced);
             if (typeContainsChildren)
             {
                 parents.Add(node);
             }
 
-            if (previousPassage != null)
-            {
-                // Entering a container (its first child) submerges through the *input* pin; carrying on
-                // to a sibling continues through the *output* pin. Deciding on the previous node's rank
-                // rather than this node's is what tells the two apart — a dialogue that is the first
-                // child of a prompt has to be submerged into, not chained off the prompt's output.
-                if (GetNodeTypeRanking(previousPassage.GetType()) > GetNodeTypeRanking(node.GetType()))
-                {
-                    (previousPassage as IInputPinsOwner).GoToChild(node as IInputPinsOwner);
-                }
-                else
-                {
-                    (previousPassage as IOutputPinsOwner).GoToNext(node as IInputPinsOwner);
-                }
-            }
+            ConnectToPrevious(previousNode, node, previousOutputPin);
 
-            foreach (TweeFile.Passage.MenuOption menuOption in passage.MenuOptions)
+            for (int i = 0; i < passage.MenuOptions.Count; i++)
             {
+                TweeFile.Passage.MenuOption menuOption = passage.MenuOptions[i];
                 if (menuOption.NextPassageRef != null)
                 {
-                    ParsePassage(menuOption.NextPassageRef, node, menuOption);
+                    // Only a Reward has more than one way out: option 0 leaves by its success pin,
+                    // a second option by its fail pin.
+                    int outputPin = (node is RewardSequence && i > 0) ? 1 : 0;
+                    if (node is RewardSequence && i > 1)
+                    {
+                        APILogger.LogError("Passage " + passage.ID + " has " + passage.MenuOptions.Count
+                                           + " links out. A Reward has room for two: the first is taken when the "
+                                           + "hand-over works, the second when it does not. The rest are ignored.");
+                        break;
+                    }
+
+                    ParsePassage(menuOption.NextPassageRef, node, menuOption, outputPin, false);
                 }
                 else
                 {
@@ -133,25 +190,166 @@ public static class ArticyPackageLoader
                 }
             }
 
-            // Wire completion back up: a passage with no options is the end of a branch, and a
+            // Wire completion back up: a node that leads nowhere is the end of a branch, and a
             // container is done once its own children are. Without this the flow dead-ends, the
             // quest never completes and its prompt keeps being offered, so the same conversation
             // repeats forever.
-            if (enclosingContainer != null && (passage.MenuOptions.Count == 0 || typeContainsChildren))
+            //
+            // Only the first pin is considered. A conversation that hands off to another does so on
+            // a pin of its own, and that branch has somewhere to go already; its first pin is still
+            // the "and otherwise this tale is finished" route.
+            if (enclosingContainer != null && !(node as IOutputPinsOwner).HasOutgoingConnections())
             {
                 (node as IOutputPinsOwner).GoToParentOutput(enclosingContainer as IOutputPinsOwner);
             }
 
+            // A Reward the author gave no fail path to leaves the same way whether the hand-over
+            // worked or not; without this the flow would dead-end on a full backpack.
+            if (node is RewardSequence)
+            {
+                MirrorFailPin(node);
+            }
+
             parents.Remove(node);
+            currentConversationNPC = enclosingConversationNPC;
             return node;
         }
-        
+
         ArticyPackage articyPackage = ScriptableObject.CreateInstance<ArticyPackage>();
         articyPackage.name = tweeFile.StoryTitle;
         // Include every created node (root is objects[0]) so registration sees the whole graph,
         // not just the root's direct children.
         articyPackage.mObjects = new List<ArticyObject>(objects);
         return articyPackage;
+
+        /// <summary>
+        /// The open container this node hangs under. parents[0] is the top-level game container,
+        /// which owns no flow pins, so it is deliberately skipped.
+        /// </summary>
+        ArticyObject FindEnclosingContainer(ArticyObject node)
+        {
+            for (int i = parents.Count - 1; i >= 1; i--)
+            {
+                if (parents[i].id == node.parentId)
+                {
+                    return parents[i];
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Wires one node to the next. Which pins are used depends on what the two nodes are:
+        /// stepping into a container submerges through its input pin, carrying on to a sibling goes
+        /// through the output pin, and a line of dialogue pointing at a container ends the
+        /// conversation it is in and starts that one.
+        /// </summary>
+        void ConnectToPrevious(ArticyObject previousNode, ArticyObject node, int outputPinIndex)
+        {
+            if (previousNode == null)
+            {
+                return;
+            }
+
+            int previousRank = GetNodeTypeRanking(previousNode.GetType());
+            int nodeRank = GetNodeTypeRanking(node.GetType());
+
+            // Entering a container (its first child) submerges through the *input* pin; carrying on
+            // to a sibling continues through the *output* pin. Deciding on the previous node's rank
+            // rather than this node's is what tells the two apart - a dialogue that is the first
+            // child of a prompt has to be submerged into, not chained off the prompt's output.
+            if (previousRank > nodeRank)
+            {
+                (previousNode as IInputPinsOwner).GoToChild(node as IInputPinsOwner);
+                return;
+            }
+
+            // A line of dialogue pointing at a container: this conversation is over and that one
+            // begins. The game only ever starts a conversation from a container's pin - a prompt is
+            // offered, and a forced conversation plays, the moment the *container's* quest
+            // activates - so the hand-off has to happen a level up. The line ends the conversation
+            // it is in by leaving through its container's output pin, and that same pin starts the
+            // next container. This is how the shipped game chains conversations.
+            //
+            // The hand-off gets a pin of its own rather than sharing the container's first one,
+            // because a quest completes through the single pin the flow left by and only that pin's
+            // connections are followed. That is what keeps it branch by branch: "another time"
+            // leads nowhere, "I'd like that" opens the next conversation.
+            if (previousRank == 0 && nodeRank >= 1)
+            {
+                ArticyObject openContainer = FindEnclosingContainer(previousNode);
+                if (openContainer == null)
+                {
+                    APILogger.LogError("Cannot start '" + node.technicalName + "' from '" + previousNode.technicalName
+                                       + "': that line is not inside a conversation.");
+                    return;
+                }
+
+                int handOffPin = ArticyFactory.AddOutputPin(openContainer);
+                if (handOffPin < 0)
+                {
+                    APILogger.LogError("Conversation '" + openContainer.technicalName + "' already leads to as many "
+                                       + "other conversations as it can. '" + node.technicalName + "' will start "
+                                       + "whenever any of the others do.");
+                    handOffPin = 0;
+                }
+
+                (previousNode as IOutputPinsOwner).GoToParentOutput(openContainer as IOutputPinsOwner, outputPinIndex, handOffPin);
+                (openContainer as IOutputPinsOwner).GoToNext(node as IInputPinsOwner, handOffPin);
+                return;
+            }
+
+            (previousNode as IOutputPinsOwner).GoToNext(node as IInputPinsOwner, outputPinIndex);
+        }
+
+        // The name of the conversation a located line of dialogue starts, or "" when this passage
+        // is not one - it is not a line, or it names no Location of its own.
+        string SceneContainerName(TweeFile.Passage passage)
+        {
+            Type type = GetTypeFromPassage(passage);
+            if (type != typeof(NPCDialogue) && type != typeof(NPCDialogueGoodbye))
+            {
+                return "";
+            }
+
+            if (string.IsNullOrEmpty(GetLocationFromComments(passage.Comments)))
+            {
+                return "";
+            }
+
+            return (tweeFile.StoryTitle + "_" + passage.ID + "_Scene").Replace(" ", "_");
+        }
+
+        // Builds the QuestDialogueForced that a located line of dialogue lives in. The line itself
+        // is built separately, as this container's first child.
+        ArticyObject CreateLocationContainer(TweeFile.Passage passage, string technicalName)
+        {
+            string locationName = GetLocationFromComments(passage.Comments);
+            ArticyObject parent = GetArticyObjectParent(typeof(QuestDialogueForced));
+            List<ulong> characters = CollectSpeakers(passage);
+            if (!characters.Contains(TaleManager.Player))
+            {
+                characters.Add(TaleManager.Player);
+            }
+
+            QuestDialogueForced forced = ArticyFactory.CreateQuestDialogueForced(NextID++, parent, technicalName, characters);
+
+            // Where this conversation happens. Applied by TaleManager once the package is
+            // registered, because the game resolves a location when the dialogue starts.
+            TaleManager.DialogueLocations[forced.id] = locationName;
+
+            foreach (ulong speaker in characters)
+            {
+                if (speaker != TaleManager.Player)
+                {
+                    currentConversationNPC = speaker;
+                    break;
+                }
+            }
+
+            return forced;
+        }
 
         ArticyObject CreateObjectFromPassage(string guid, TweeFile.Passage passage, TweeFile.Passage.MenuOption transitionMenuOption)
         {
@@ -164,26 +362,115 @@ public static class ArticyPackageLoader
             {
                 string displayName = GetTaskTrackingDisplayNameFromComments(passage.Comments);
                 string description = GetTaskTrackingDescriptionFromComments(passage.Comments);
+                if (!string.IsNullOrEmpty(description)) currentTaskDescription = description;
                 return ArticyFactory.CreateQuestRoot(NextID++, parent, technicalName, displayName, description, QuestType.PrimaryTale);
             }
             else if (typeFromString == typeof(MainSubQuest))
             {
                 string displayName = GetTaskTrackingDisplayNameFromComments(passage.Comments);
                 string description = GetTaskTrackingDescriptionFromComments(passage.Comments);
+                if (!string.IsNullOrEmpty(description)) currentTaskDescription = description;
                 return ArticyFactory.CreateMainSubQuest(NextID++, parent, technicalName, displayName, description, QuestType.PrimaryTale);
             }
             else if (typeFromString == typeof(QuestDialoguePrompt))
             {
-                // Speaker is parsed into passage.SpeakerID; reuse the alias resolver by feeding it a "Speaker:" string.
-                ulong triggerNPC = GetSpeakerIDFromMessage(passage.SpeakerID + ":");
-                string menuText = passage.Message;
-                List<ulong> characters = new List<ulong> { triggerNPC, TaleManager.Player };
-                // Gate the prompt on the tale's own quest so it stops being offered once completed.
-                // objects[0] is the QuestRoot (created first); IsQuestComplete of an unknown quest is
-                // false, so this reads the same as before until the tale actually completes.
-                string rootTech = objects.Count > 0 ? objects[0].technicalName : technicalName;
-                string condition = "Player.InQuestLockdown == false && !IsQuestComplete(\"" + rootTech + "\")";
-                return ArticyFactory.CreateQuestDialoguePrompt(NextID++, parent, technicalName, menuText, triggerNPC, characters, condition);
+                // The option the player clicks is the text of the link out of the prompt - the
+                // prompt passage itself says nothing.
+                if (!string.IsNullOrEmpty(passage.Message))
+                {
+                    APILogger.LogWarning("Passage " + passage.ID + " has a line of text in it, which is ignored. "
+                                         + "What the player clicks is the wording of the link out of the prompt.");
+                }
+
+                string menuText = "";
+                if (passage.MenuOptions.Count == 0)
+                {
+                    APILogger.LogError("Passage " + passage.ID + " has no link out of it, so there is nothing for the "
+                                       + "player to click and the conversation can never start.");
+                }
+                else
+                {
+                    menuText = passage.MenuOptions[0].Text;
+                    if (passage.MenuOptions.Count > 1)
+                    {
+                        APILogger.LogWarning("Passage " + passage.ID + " has " + passage.MenuOptions.Count
+                                             + " links out of it. A prompt is one option in the list, so the first "
+                                             + "wording ('" + menuText + "') is the one the player sees.");
+                    }
+                }
+
+                // Everyone who speaks anywhere in this conversation, not just the NPC it hangs off:
+                // the game only brings along characters listed here, so a third speaker would
+                // otherwise have lines but never appear. DialogueManager puts the player first and
+                // de-duplicates, so order does not matter.
+                List<ulong> characters = CollectSpeakers(passage);
+                // Which NPC offers the prompt is no longer written on the prompt - it is whoever
+                // speaks first in the conversation it opens.
+                ulong triggerNPC = FirstNPC(characters);
+                if (triggerNPC == TaleManager.Player)
+                {
+                    APILogger.LogWarning("Passage " + passage.ID + " has no NPC speaking in the conversation it opens, "
+                                         + "so no one in the village will offer it. Give the first Dialogue a speaker.");
+                }
+                if (!characters.Contains(TaleManager.Player)) characters.Add(TaleManager.Player);
+                currentConversationNPC = triggerNPC;
+                // Gate each prompt on its *own* quest, not the tale's root. Gating on the root means
+                // the first conversation to finish completes the root and silently withdraws every
+                // other prompt in the tale, so a tale with two conversations only ever offers one.
+                string condition = "Player.InQuestLockdown == false && !IsQuestComplete(\"" + technicalName + "\")";
+                // A prompt can describe its own step; otherwise it inherits the tale's description,
+                // which is what the player sees when they track it.
+                string taskDescription = GetTaskTrackingDescriptionFromComments(passage.Comments);
+                if (string.IsNullOrEmpty(taskDescription)) taskDescription = currentTaskDescription;
+
+                QuestDialoguePrompt prompt = ArticyFactory.CreateQuestDialoguePrompt(NextID++, parent, technicalName, menuText, triggerNPC, characters, condition, taskDescription);
+
+                // Where this conversation happens. Applied by TaleManager once the package is
+                // registered, because the game resolves a location when the dialogue starts.
+                string locationName = GetLocationFromComments(passage.Comments);
+                if (!string.IsNullOrEmpty(locationName))
+                {
+                    TaleManager.DialogueLocations[prompt.id] = locationName;
+                }
+
+                return prompt;
+            }
+            else if (typeFromString == typeof(RewardSequence))
+            {
+                // The ceremony is the game's own: the giver hands the items over with a gift-give
+                // emote and the player takes them with a gift-receive one. A Reward says nothing
+                // and frames nothing itself, so its text, emote and camera shot are all ignored.
+                if (!string.IsNullOrEmpty(passage.Message))
+                {
+                    APILogger.LogInfo("Passage " + passage.ID + " has text in it, which is not spoken - a Reward is the "
+                                      + "hand-over itself. Put anything you want said in a Dialogue either side of it.");
+                }
+
+                List<TaleManager.TaleRewardItem> items = GetItemsFromComments(passage.Comments);
+                if (items.Count == 0)
+                {
+                    APILogger.LogError("Passage " + passage.ID + " gives nothing. Add at least one "
+                                       + "<!--ItemID:Some_Item--> line, one per item.");
+                }
+
+                ulong giver = currentConversationNPC;
+                string giverName = GetRewardGiverFromComments(passage.Comments);
+                if (!string.IsNullOrEmpty(giverName))
+                {
+                    giver = GetSpeakerIDFromMessage(giverName + ":");
+                }
+
+                if (giver == TaleManager.Player)
+                {
+                    APILogger.LogError("Passage " + passage.ID + " has no one to hand the items over: nobody but the "
+                                       + "player speaks in this conversation. Add <!--RewardGiver:Name--> to say who.");
+                }
+
+                RewardSequence rewardNode = ArticyFactory.CreateRewardSequence(NextID++, parent, technicalName,
+                    TaleManager.Emote_GiftGive, TaleManager.Emote_GiftReceive);
+
+                TaleManager.RegisterTaleReward(rewardNode.id, technicalName, items, giver);
+                return rewardNode;
             }
             else if (typeFromString == typeof(NPCDialogue))
             {
@@ -219,6 +506,46 @@ public static class ArticyPackageLoader
             throw new NotImplementedException("Articy type not implemented: " + typeFromString + " for passage: " + passage.ID);
         }
 
+        /// <summary>
+        /// Every speaker reachable from a container without leaving its conversation. Stops at
+        /// anything that starts a conversation of its own, so one prompt does not absorb another's
+        /// cast - or a scene's.
+        /// </summary>
+        List<ulong> CollectSpeakers(TweeFile.Passage start)
+        {
+            List<ulong> speakers = new List<ulong>();
+            HashSet<string> visited = new HashSet<string>();
+            Walk(start, true);
+            return speakers;
+
+            void Walk(TweeFile.Passage p, bool isStart)
+            {
+                if (p == null || !visited.Add(p.ID))
+                {
+                    return;
+                }
+
+                if (!isStart && StartsNewConversation(p))
+                {
+                    return;
+                }
+
+                if (!string.IsNullOrEmpty(p.SpeakerID) && GetTypeFromPassage(p) != typeof(RewardSequence))
+                {
+                    ulong speaker = GetSpeakerIDFromMessage(p.SpeakerID + ":");
+                    if (!speakers.Contains(speaker))
+                    {
+                        speakers.Add(speaker);
+                    }
+                }
+
+                foreach (TweeFile.Passage.MenuOption option in p.MenuOptions)
+                {
+                    Walk(option.NextPassageRef, false);
+                }
+            }
+        }
+
         ArticyObject GetArticyObjectParent(Type typeFromString)
         {
             ArticyObject parent = container;
@@ -240,12 +567,61 @@ public static class ArticyPackageLoader
             return parent;
         }
     }
-    
+
+    /// <summary>The first speaker who is not the player, or the player if nobody else speaks.</summary>
+    private static ulong FirstNPC(List<ulong> speakers)
+    {
+        foreach (ulong speaker in speakers)
+        {
+            if (speaker != TaleManager.Player)
+            {
+                return speaker;
+            }
+        }
+
+        return TaleManager.Player;
+    }
+
+    /// <summary>
+    /// Copies a reward's success pin onto its fail pin, so a tale that does not spell out what
+    /// happens when the player cannot take the items carries on regardless.
+    /// </summary>
+    private static void MirrorFailPin(ArticyObject rewardNode)
+    {
+        var pins = (rewardNode as IOutputPinsOwner).GetOutputPins();
+        if (pins.Count < 2)
+        {
+            return;
+        }
+
+        OutputPin success = pins[0] as OutputPin;
+        OutputPin fail = pins[1] as OutputPin;
+        if (fail.Connections.Count > 0)
+        {
+            return;
+        }
+
+        List<OutgoingConnection> copies = new List<OutgoingConnection>();
+        foreach (OutgoingConnection connection in success.Connections)
+        {
+            copies.Add(new OutgoingConnection()
+            {
+                mTargetPin = connection.mTargetPin,
+                mTarget = new ArticyValueArticyObject() { objectRef = connection.mTarget.objectRef }
+            });
+        }
+
+        foreach (OutgoingConnection copy in copies)
+        {
+            fail.Connections.Add(copy);
+        }
+    }
+
     private static int GetNodeTypeRanking(Type type)
     {
-        if (type == typeof(NPCDialogue) || type == typeof(NPCDialogueGoodbye))
+        if (type == typeof(NPCDialogue) || type == typeof(NPCDialogueGoodbye) || type == typeof(RewardSequence))
             return 0; // Base Node
-        if (type == typeof(QuestDialoguePrompt))
+        if (type == typeof(QuestDialoguePrompt) || type == typeof(QuestDialogueForced))
             return 1; // Leaf Node
         if (type == typeof(MainSubQuest))
             return 2; // Mid Node
@@ -357,11 +733,103 @@ public static class ArticyPackageLoader
                 return TaleManager.Assessor;
             case "ladle":
                 return TaleManager.Ladle;
-            
+
         }
 
         APILogger.LogWarning("Could not find speaker: '" + text + "'. Defaulting to Player.");
         return TaleManager.Player;
+    }
+
+    public static string GetLocationFromComments(List<string> comments)
+    {
+        foreach (string comment in comments)
+        {
+            if (comment.Trim().StartsWith("Location:", StringComparison.OrdinalIgnoreCase))
+            {
+                return comment.Trim().Substring(9).Trim();
+            }
+        }
+
+        return "";
+    }
+
+    /// <summary>
+    /// Who hands over a Reward, when the tale wants someone other than the NPC whose conversation
+    /// it is - <c>&lt;!--RewardGiver:Nora--&gt;</c>.
+    /// </summary>
+    public static string GetRewardGiverFromComments(List<string> comments)
+    {
+        foreach (string comment in comments)
+        {
+            if (comment.Trim().StartsWith("RewardGiver:", StringComparison.OrdinalIgnoreCase))
+            {
+                return comment.Trim().Substring(12).Trim();
+            }
+        }
+
+        return "";
+    }
+
+    /// <summary>
+    /// The items a Reward hands over. Writing the same item twice gives two of it, which reads
+    /// naturally for a couple of things; <c>&lt;!--ItemID:Ingredient_Milk:6--&gt;</c> is there for
+    /// when it does not.
+    /// </summary>
+    public static List<TaleManager.TaleRewardItem> GetItemsFromComments(List<string> comments)
+    {
+        List<TaleManager.TaleRewardItem> items = new List<TaleManager.TaleRewardItem>();
+
+        foreach (string comment in comments)
+        {
+            string trimmed = comment.Trim();
+            if (!trimmed.StartsWith("ItemID:", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            string value = trimmed.Substring(7).Trim();
+            int count = 1;
+            int separator = value.LastIndexOf(':');
+            if (separator > 0)
+            {
+                string countText = value.Substring(separator + 1).Trim();
+                if (int.TryParse(countText, out int parsed) && parsed > 0)
+                {
+                    count = parsed;
+                    value = value.Substring(0, separator).Trim();
+                }
+                else
+                {
+                    APILogger.LogError("Reward item '" + value + "' has something after the item name that is not a "
+                                       + "number. Write <!--ItemID:Ingredient_Milk:2--> to give two.");
+                    continue;
+                }
+            }
+
+            if (string.IsNullOrEmpty(value))
+            {
+                continue;
+            }
+
+            // The same item twice means two of it.
+            bool merged = false;
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (string.Equals(items[i].ItemName, value, StringComparison.OrdinalIgnoreCase))
+                {
+                    items[i] = new TaleManager.TaleRewardItem(items[i].ItemName, items[i].Count + count);
+                    merged = true;
+                    break;
+                }
+            }
+
+            if (!merged)
+            {
+                items.Add(new TaleManager.TaleRewardItem(value, count));
+            }
+        }
+
+        return items;
     }
 
     public static ulong GetEmoteFromComments(List<string> comments)
@@ -377,14 +845,14 @@ public static class ArticyPackageLoader
                     Debug.LogError($"Could not find emote: '{emoteString}' (available emotes: {allEmotes})");
                     return 0UL;
                 }
-                
+
                 return id;
             }
         }
 
         return 0L;
     }
-    
+
     public static ulong GetCameraShotComments(List<string> comments)
     {
         foreach (string comment in comments)
@@ -398,7 +866,7 @@ public static class ArticyPackageLoader
                     Debug.LogError($"Could not find camera shot: '{cameraShotID}' (available camera shots: {allCameraShots})");
                     return 0UL;
                 }
-                
+
                 return id;
             }
         }

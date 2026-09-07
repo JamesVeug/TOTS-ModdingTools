@@ -1,0 +1,105 @@
+﻿:: StoryTitle
+HaveTeaWithOrlo
+
+
+:: StoryData
+{
+  "ifid": "d6b5e93d-d040-4d10-8a22-c6ef1f676e6b",
+  "format": "Harlowe",
+  "format-version": "3.3.9",
+  "start": "Root HaveTeaWithOrlo",
+  "zoom": 1
+}
+
+
+:: Dialogue AtHome_1 {"position":"1200,700","size":"100,100"}
+Orlo: Thank you for coming over, $player! I have an enjoyable time.
+
+<!--Emote:Welcome-->
+<!--CameraShot:R_Mid_Shot-->
+<!--Location:Orlo Proudfoot's Home-->
+
+
+[[Your house is lovely, Orlo.->Reward GiveMilk]]
+
+
+:: Dialogue AtOrlosHouse {"position":"1200,575","size":"100,100"}
+Orlo: Fantastic! I'm parched!
+
+<!--Emote:Welcome-->
+<!--CameraShot:R_Mid_Shot-->
+
+[[Lets go!->Dialogue AtHome_1]]
+
+
+:: Dialogue Hello_1 {"position":"900,725","size":"100,100"}
+Orlo: Why hullo there, $player!
+
+<!--Emote:Greet-->
+<!--CameraShot:R_Close_Shot-->
+
+
+[[Hello, Orlo! What kind of tea do you have at home?->Dialogue Hello_2]]
+
+
+:: Dialogue Hello_2 {"position":"900,850","size":"100,100"}
+Orlo: Oh I love every kind of tea!
+Did you want to come over and try some new kinds?
+
+<!--Emote:Welcome-->
+<!--CameraShot:R_Mid_Shot-->
+
+
+[[I'd like that!->Exit SeeYouThere]]
+
+
+:: Exit AtHomeFarewell {"position":"1200,950","size":"100,100"}
+Orlo: You are too kind! Thanks for vising
+
+<!--Emote:Happiness-->
+<!--CameraShot:R_Two_Shot-->
+
+
+:: Exit SeeYouThere {"position":"900,975","size":"100,100"}
+Orlo: Splendid! Come round whenever you're ready.
+
+<!--Emote:Delight-->
+<!--CameraShot:R_Two_Shot-->
+
+[[Show 'Have tea with Orlo'->Prompt GoToOrlosHouse]]
+
+
+:: Prompt GoToOrlosHouse {"position":"1200,450","size":"100,100"}
+<!--TaskTrackingDescription:Have Tea with Orlo-->
+
+
+[[Have Tea with Orlo->Dialogue AtOrlosHouse]]
+
+
+:: Prompt HelloOrlo {"position":"900,600","size":"100,100"}
+<!--TaskTrackingDescription:Ask Orlo about tea-->
+
+
+[[Ask about tea->Dialogue Hello_1]]
+
+
+:: Reward GiveMilk {"position":"1200,825","size":"100,100"}
+Note: Orlo plays animation handing you something and you gain 2 Milks
+
+<!--Emote:Welcome-->
+<!--CameraShot:R_Mid_Shot-->
+<!--ItemID:Ingredient_Milk-->
+<!--ItemID:Ingredient_Milk-->
+
+
+[[Next.->Exit AtHomeFarewell]]
+
+
+:: Root HaveTeaWithOrlo {"position":"900,400","size":"100,100"}
+NOTE: Starting node for the tale. Auto-starts when the game loads. Since there is a transition to "Prompt HelloOrlo" that show as an option to the player when the game starts
+
+<!--TaskTrackingDisplayName:Have Tea with Orlo-->
+<!--TaskTrackingDescription:Have Tea with Orlo-->
+
+
+[[Show 'Ask about Tea'->Prompt HelloOrlo]]
