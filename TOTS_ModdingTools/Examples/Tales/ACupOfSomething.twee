@@ -53,10 +53,19 @@ Delphi: Rosie Cotton. At the market. With a pumpkin the size of a cartwheel.
 :: Dialogue Tea_Short {"position":"1050,525","size":"100,100"}
 You: I really can't, Delphi. Another time?
 
-[[But I'll hear it eventually.->Dialogue Tea_3]]
+[[But I'll hear it eventually.->Dialogue Delphi_Short]]
 
 <!--Emote:Apologetic-->
 <!--CameraShot:R_Mid_Shot-->
+
+
+:: Dialogue Delphi_Short {"position":"1050,650","size":"100,100"}
+Delphi: You'll hear it eventually, whether you stop or not. Doorstep it is.
+
+[[Go on then.->Dialogue Tea_3]]
+
+<!--Emote:Mischief-->
+<!--CameraShot:L_Mid_Shot-->
 
 
 :: Dialogue Tea_3 {"position":"900,650","size":"100,100"}

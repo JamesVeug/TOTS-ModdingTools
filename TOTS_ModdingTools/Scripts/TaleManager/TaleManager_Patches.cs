@@ -392,4 +392,71 @@ public static partial class TaleManager
 
         return true;
     }
+
+    /// <summary>
+    /// Why a character in a staged conversation did not move to their place. The game decides that
+    /// in TryTeleportNPCAsync, which is async and gives no account of itself: an NPC that is neither
+    /// instantiated nor pooled fails IsNPCValid and is never warped at all, and one that is pooled
+    /// skips the warp and is left to a scenario that may not run. Either way they stay where they
+    /// were, which reads in game as a character standing a long way off. This logs the state those
+    /// decisions are made from, just before they are made.
+    /// </summary>
+    [HarmonyPatch(typeof(DialogueManager.BaseDialogueHandle), "SwitchParticipantsIntoDialogueMode")]
+    [HarmonyPostfix]
+    public static void LogDialogueCastPlacement(DialogueManager.BaseDialogueHandle __instance)
+    {
+        try
+        {
+            const string NewCastLine = "\n  [";
+            NPCManager npcManager = Singleton<NPCManager>.Instance;
+            if (npcManager == null || __instance.m_CharacterIDs == null)
+            {
+                return;
+            }
+
+            Vector3 middle = __instance.m_BlockingLocation.Position;
+            StringBuilder report = new StringBuilder("Conversation cast at " + middle.ToString("0.#") + ":");
+
+            for (int i = 0; i < __instance.m_CharacterIDs.Count; i++)
+            {
+                ulong id = __instance.m_CharacterIDs[i];
+                report.Append(NewCastLine).Append(i).Append("] ").Append(id);
+
+                if (id == Player)
+                {
+                    report.Append(" player");
+                    continue;
+                }
+
+                bool instantiated = npcManager.IsInstantiated(id);
+                bool pooled = npcManager.IsInPool(id);
+                report.Append(instantiated ? " instantiated" : " NOT instantiated")
+                      .Append(pooled ? ", pooled" : ", not pooled");
+
+                if (!instantiated && !pooled)
+                {
+                    report.Append(" -> fails IsNPCValid, will not be moved at all");
+                }
+                else if (pooled)
+                {
+                    report.Append(" -> warp skipped, left to a DialogueScenario");
+                }
+
+                NPCHub hub = npcManager.GetNPC(id);
+                if (hub != null && hub.NPCMovement != null)
+                {
+                    Vector3 at = hub.NPCMovement.Transform.position;
+                    report.Append(", standing ")
+                          .Append(Vector3.Distance(at, middle).ToString("0.#"))
+                          .Append("m from the conversation");
+                }
+            }
+
+            APILogger.LogInfo(report.ToString());
+        }
+        catch (Exception e)
+        {
+            APILogger.LogWarning("Could not report the conversation cast: " + e.Message);
+        }
+    }
 }

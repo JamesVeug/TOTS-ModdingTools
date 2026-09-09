@@ -33,7 +33,7 @@ them as starting points, not gospel.
 | `[[Text->Target]]` | Supported | `TweeFile.cs:116` |
 | `[[Target<-Text]]` | **Mis-parsed** — see below | `TweeFile.cs:124` |
 | `[[Text\|Target]]` | **Mis-parsed** — see below | `TweeFile.cs:124` |
-| `<!--Key:Value-->` directives | Supported, whole-line only, 5 keys | `TweeFile.cs:138` |
+| `<!--Key:Value-->` directives | Supported, whole-line only, 9 keys | `TweeFile.cs:138` |
 | Passage tags `[tag1 tag2]` | **Not parsed** — left glued to the passage name | `TweeFile.cs:95-99` |
 | `Speaker: line` | Supported (first prose line, split at first `:`); ignored on `Prompt` and `Reward` | `TweeFile.cs:145` |
 | `$player` | Supported — the only variable | `TweeFile.cs:221` |
@@ -169,10 +169,71 @@ reasons are not obvious from the Articy API.
   responds only when exactly one response is waiting *and* `IsEffectivelyEmpty(MenuText)`; with any
   wording on it the ceremony finishes, the items land and the conversation locks up for good. So the
   loader drops the wording of the link out of a `Reward`. This cost a hard lock once — leave it alone.
+- **The node after a line the *player* speaks must have empty menu text too.** When the player speaks
+  a line they picked from a menu, `DialoguePanel.InitDialogue` does not give it a dialogue box at
+  all: with an NPC's box already on screen it builds the line as the "option you just picked" chip in
+  the selected-response slot, and holds `m_CanProceed` false around it while `WaitForPauseBeat` runs.
+  Offering a fresh menu on top of that hard-locks the conversation with nothing in the log. The
+  shipped data agrees it is never done: across `Exported/Articy/Tales`, `RelationshipTales` and
+  `Discoveries`, **all 509** player lines carrying menu text are followed by a line carrying none.
+  (`Moments` breaks it three times, but those are monologues, which take the other branch of
+  `InitDialogue` and build a real player dialogue box.) So the loader drops the wording of the link
+  out of a player-spoken line, and errors if such a line has more than one link - the blank responses
+  collapse to one and the other branches would vanish silently. See
+  `MustBeFollowedByAPlainContinue` in `ArticyPackageLoader.cs`, which covers both this and the
+  `Reward` case above.
+- **Seating is by speaking order, and the first NPC is the only one the shots are framed on.**
+  `DialogueManager.BaseDialogueHandle.InitCharacters` builds its cast as the player, then
+  `LocationOrderOverride`, then `Speakers`, de-duplicated; `ReadyAndPositionNPCsForDialogue` then
+  warps character *i* to `m_Blocking.GetNPCLocal(i - 1)`. `DialogueBlocking.GetNPCLocal` returns
+  `Matrix4x4.identity` for an index past its `m_NPCs` array — so an NPC with no slot is warped onto
+  the rig's own origin, the centre of the scene, rather than to either side, and every camera shot
+  then frames a spot they are not standing in. Nothing is logged by the game. Ours is staged with a
+  `DialogueLocation` carrying no `DefaultBlocking`, so `DecideWhatDialogueBlockingToUse` always falls
+  through to `DialogueManager.m_DefaultBlocking` and that rig's slot count is the limit for every
+  tale — **measured at 5 NPC slots** (`WarnIfTooManyToSeat` logs the number at staging time), so
+  running out is not the everyday failure. The everyday one is that the rig's cameras are built
+  around the player and NPC slot 0: a character in a later slot stands off to one side and an
+  `L_`/`R_` shot chosen for them can frame empty ground. That is what `<!--Standing:-->` is for.
+- **`LocationOrderOverride` is the only say a tale has in seating**, and it is what
+  `<!--Standing:-->` fills (`ArticyPackageLoader.StandingOrder` → `ArticyFactory`). It was created
+  empty until then. It is not an exotic field: **71 containers in the shipped dump populate it**, and
+  73 have three or more speakers — walk `Exported/Articy/` for `mLocationOrderOverride.listIds` to
+  see them. Setting `listIds` alone is enough; `ArticyValueArticyModelList.GetValue()` rebuilds the
+  object list whenever its length disagrees with `listIds`, which is how `mSpeakers` already worked.
 - **`RewardSequence` needs two output pins** — 0 success, 1 fail — and does nothing at all unless the
   `Reward.*` globals match a queued `UnclaimedReward`. It does not throw or skip when they do not: the
   previous line's UI is re-driven with the reward node's branches, which is a confusing failure to
   read from a log. `TaleManager_Rewards` sets them from the `OnFlowPlayerPaused` prefix.
+
+## Tale effects outside the graph
+
+Not everything a tale does is a node. `<!--WalkTo:-->` moves a villager for the duration of a step,
+and it is the first thing to use the effect hook the rest of this file keeps pointing at.
+
+- **`TaleBehaviour` is the hook, and it now brackets rather than fires.** `TotS.Quests.QuestBehaviour`
+  binds to any node with a `QuestElement` feature and raises `DoActivated` / `DoDeactivated` as its
+  quest starts and finishes; `TaleBehaviour` overrides both, so an effect can be undone when its step
+  is over. It has to poll `OnEnable` from `Update` because `QuestBehaviour` resolves its quest once
+  and gives up, and tales load long before `QuestManager` builds those quests.
+- **NPC position is a bidding contest, not a command.** `NPCManager.NPCScenarioEvaluator` keeps an
+  `IScenario` registry per character, picks the highest `GetValue()`, and calls `Start(runner)` on it.
+  A daily schedule is just the lowest bidder (`kCalendarEventScenarioValue = 1`), so beating one needs
+  no patch. `TaleWalkScenario` bids `kMinQuestScenarioValue` (1000) — deliberately under dialogue
+  (4000), so `<!--Location:-->` staging still wins once a conversation actually starts.
+- **The layer is the real gate.** `ScenarioHasValidLayer` rejects any scenario whose `LayerIdentifier`
+  is not in that character's `LayerConfig`, and a `LayerConfig` is a Unity asset a mod cannot extend.
+  `TaleManager_Walks.StartWalk` borrows `NPCManager.GetActiveScenario(id).Layer` — whatever they are
+  doing right now, which passed the same test moments ago. It doubles as a readiness check: an NPC
+  still in `NPCPool` has no layer to lend, so the walk is retried from `Tick()`.
+- **Finishing the activity must not end the scenario.** `CalendarEventScenario` raises
+  `DoScenarioEnded` when its activities run out, which deregisters it. `TaleWalkScenario` never does:
+  staying active and top-valued is the only thing keeping the character standing where they walked to.
+- **Two obvious routes are dead ends.** `NPCManager.WarpNPC` teleports with no scenario behind it, so
+  the running schedule walks them straight back. The Articy `ScheduleOverrideFeature` sits on
+  `QuestDialoguePromptTemplate` and looks purpose-built, but it is populated on **0 of the 129**
+  shipped instances and its only consumer, `DialogueManager.QuestDialogueHandle.AddScheduleOverride`,
+  has no caller anywhere in the assembly. Same shape as the Articy `DialogueLocation` feature.
 
 ## Doc drift to clean up
 

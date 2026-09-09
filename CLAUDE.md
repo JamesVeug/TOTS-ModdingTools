@@ -74,6 +74,11 @@ Working on this area:
   advances only when exactly one response is waiting *and* `IsEffectivelyEmpty(MenuText)`; with any
   wording the items land and the conversation locks up for good, with nothing in the log. The loader
   drops the wording of the link out of a `Reward` for this reason.
+- **A line the player speaks cannot be followed by a choice.** `DialoguePanel.InitDialogue` builds a
+  player-spoken line as the "option you just picked" chip, not a dialogue box, and holds
+  `m_CanProceed` false around it; a menu on top of that hard-locks with nothing in the log. All 509
+  shipped player lines with menu text are followed by a line with none. Same handling as the
+  `Reward` case above - `MustBeFollowedByAPlainContinue` in `ArticyPackageLoader.cs` covers both.
 - **Verify in game.** Building deploys and launches; read `$(BepInExPath)LogOutput.log` — and check
   its timestamp is *newer* than the DLL before drawing conclusions from it. A second `TotS.exe`
   exits immediately, so a build started while the game is running leaves the **old** session up:

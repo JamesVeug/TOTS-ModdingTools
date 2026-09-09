@@ -4,6 +4,10 @@ A location is a named place in the Shire. A `Location` line moves the player **a
 speaks in the conversation** there, frames the shot, and leaves them there. This is the game's own
 staging — the same route its built-in tales use.
 
+> **A `Location` moves people when the conversation starts — not before.** Until then the characters
+> are wherever their day has taken them, so a tale that says "she's down at the pond" needs
+> [`<!--WalkTo:-->`](WalkTo.md) as well to actually put her there.
+
 There are two places to put one, and they mean slightly different things.
 
 **On a `Prompt` — the whole conversation happens there.**
@@ -213,8 +217,9 @@ rather than just the NPC it hangs off.
 The timing comes from the game's own quest extension point. `TotS.Quests.QuestBehaviour` is a
 MonoBehaviour that binds to any node carrying a `QuestElement` feature — which every passage
 produces — registers as an `IQuestClient` on enable, and calls `DoActivated` when that node's quest
-activates. `TaleBehaviour` overrides it. No Harmony patch, and the effect runs inside the quest flow.
-The same hook is where any future tale effect belongs.
+activates, and `DoDeactivated` when it finishes. `TaleBehaviour` overrides both. No Harmony patch,
+and the effect runs inside the quest flow. It is where any tale effect belongs —
+[`<!--WalkTo:-->`](WalkTo.md) is the first to use it.
 
 Locations entities have opaque technical names (`Ntt_0293A560`); the usable name is
 `Template.LocationProperties.LocationDisplayNameValue`. `GetArticyLocations` walks

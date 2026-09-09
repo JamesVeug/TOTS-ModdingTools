@@ -137,13 +137,10 @@ public static class ArticyPackageLoader
                 return firstLine;
             }
 
-            // The line after a Reward must carry no menu text. When the ceremony finishes the game
-            // only moves on if the single response waiting for it has nothing written on it - with
-            // wording it treats it as a choice, waits for a click that can never come, and the
-            // conversation locks up with the player standing there. So the wording of the link out
-            // of a Reward is deliberately dropped.
+            // Some lines the game will only move past on a plain continue: the wording of the link
+            // out of them has to be dropped or the conversation locks up. See MustBeFollowedByAPlainContinue.
             ArticyObject node = CreateObjectFromPassage(tweeFile.StoryTitle, passage,
-                previousNode is RewardSequence ? null : transitionMenuOption);
+                MustBeFollowedByAPlainContinue(previousNode) ? null : transitionMenuOption);
             objects.Add(node);
             parsedPassages.Add(passage.ID);
 
@@ -165,6 +162,17 @@ public static class ArticyPackageLoader
             }
 
             ConnectToPrevious(previousNode, node, previousOutputPin);
+
+            // A line the player speaks cannot fan out: every link out of it loses its wording, the
+            // game keeps only the first of the blank responses it is left with, and the rest of the
+            // branches quietly disappear. The choice has to be offered by whoever answers instead.
+            if (MustBeFollowedByAPlainContinue(node) && !(node is RewardSequence) && passage.MenuOptions.Count > 1)
+            {
+                APILogger.LogError("Passage " + passage.ID + " is spoken by the player and has "
+                                   + passage.MenuOptions.Count + " links out. The player cannot be given a "
+                                   + "choice immediately after speaking - only the first link will be "
+                                   + "followed. Let someone answer first, and put the choice on their line.");
+            }
 
             for (int i = 0; i < passage.MenuOptions.Count; i++)
             {
@@ -221,6 +229,36 @@ public static class ArticyPackageLoader
         // not just the root's direct children.
         articyPackage.mObjects = new List<ArticyObject>(objects);
         return articyPackage;
+
+        /// <summary>
+        /// True when the game will only move past this node on a plain continue, so the line after it
+        /// must carry no menu text.
+        ///
+        /// Two nodes behave this way. A Reward: when the ceremony finishes, RewardSequenceNode
+        /// .DoDefaultResponse only advances if the single response waiting for it has nothing written
+        /// on it - with wording it treats it as a choice, waits for a click that can never come, and
+        /// the conversation locks up with the player standing there.
+        ///
+        /// And a line the player speaks after picking it from a menu. DialoguePanel.InitDialogue does
+        /// not give that line a dialogue box at all: with an NPC's box already on screen it builds the
+        /// line as the "option you just picked" chip in the selected-response slot, and holds
+        /// m_CanProceed false around it while WaitForPauseBeat runs. Offering a fresh menu on top of
+        /// that is a shape the shipped game never uses - across Tales, RelationshipTales and
+        /// Discoveries all 509 player lines with menu text are followed by a line with none - and the
+        /// conversation stops responding, with nothing in the log. (Moments do it three times, but
+        /// those are monologues, which take the other branch of InitDialogue.)
+        /// </summary>
+        bool MustBeFollowedByAPlainContinue(ArticyObject previous)
+        {
+            if (previous is RewardSequence)
+            {
+                return true;
+            }
+
+            return previous is NPCDialogue line
+                   && line.mSpeaker != null && line.mSpeaker.objectRef == TaleManager.Player
+                   && !string.IsNullOrEmpty(line.mLocaKey_MenuText);
+        }
 
         /// <summary>
         /// The open container this node hangs under. parents[0] is the top-level game container,
@@ -333,7 +371,8 @@ public static class ArticyPackageLoader
                 characters.Add(TaleManager.Player);
             }
 
-            QuestDialogueForced forced = ArticyFactory.CreateQuestDialogueForced(NextID++, parent, technicalName, characters);
+            QuestDialogueForced forced = ArticyFactory.CreateQuestDialogueForced(NextID++, parent, technicalName,
+                characters, StandingOrder(passage, characters));
 
             // Where this conversation happens. Applied by TaleManager once the package is
             // registered, because the game resolves a location when the dialogue starts.
@@ -358,19 +397,36 @@ public static class ArticyPackageLoader
             // Spaces are invalid in a quest technical name (used below with IsQuestComplete), so collapse them.
             string technicalName = (guid + "_" + passage.ID).Replace(" ", "_");
 
+            // A walk lasts exactly as long as a step of the tale, so it has to hang off something
+            // that owns a quest. A line of dialogue does not, and a Reward is over the moment it
+            // runs, so say so rather than dropping the directive silently.
+            if (HasWalkToComment(passage.Comments)
+                && typeFromString != typeof(QuestRoot)
+                && typeFromString != typeof(MainSubQuest)
+                && typeFromString != typeof(QuestDialoguePrompt))
+            {
+                APILogger.LogError("Passage " + passage.ID + " has a <!--WalkTo:--> on it, which does nothing "
+                                   + "there. Move it to the Root, the SubQuest or the Prompt whose step the "
+                                   + "walk belongs to.");
+            }
+
             if (typeFromString == typeof(QuestRoot))
             {
                 string displayName = GetTaskTrackingDisplayNameFromComments(passage.Comments);
                 string description = GetTaskTrackingDescriptionFromComments(passage.Comments);
                 if (!string.IsNullOrEmpty(description)) currentTaskDescription = description;
-                return ArticyFactory.CreateQuestRoot(NextID++, parent, technicalName, displayName, description, QuestType.PrimaryTale);
+                QuestRoot root = ArticyFactory.CreateQuestRoot(NextID++, parent, technicalName, displayName, description, QuestType.PrimaryTale);
+                RecordWalk(root, passage);
+                return root;
             }
             else if (typeFromString == typeof(MainSubQuest))
             {
                 string displayName = GetTaskTrackingDisplayNameFromComments(passage.Comments);
                 string description = GetTaskTrackingDescriptionFromComments(passage.Comments);
                 if (!string.IsNullOrEmpty(description)) currentTaskDescription = description;
-                return ArticyFactory.CreateMainSubQuest(NextID++, parent, technicalName, displayName, description, QuestType.PrimaryTale);
+                MainSubQuest subQuest = ArticyFactory.CreateMainSubQuest(NextID++, parent, technicalName, displayName, description, QuestType.PrimaryTale);
+                RecordWalk(subQuest, passage);
+                return subQuest;
             }
             else if (typeFromString == typeof(QuestDialoguePrompt))
             {
@@ -423,7 +479,7 @@ public static class ArticyPackageLoader
                 string taskDescription = GetTaskTrackingDescriptionFromComments(passage.Comments);
                 if (string.IsNullOrEmpty(taskDescription)) taskDescription = currentTaskDescription;
 
-                QuestDialoguePrompt prompt = ArticyFactory.CreateQuestDialoguePrompt(NextID++, parent, technicalName, menuText, triggerNPC, characters, condition, taskDescription);
+                QuestDialoguePrompt prompt = ArticyFactory.CreateQuestDialoguePrompt(NextID++, parent, technicalName, menuText, triggerNPC, characters, StandingOrder(passage, characters), condition, taskDescription);
 
                 // Where this conversation happens. Applied by TaleManager once the package is
                 // registered, because the game resolves a location when the dialogue starts.
@@ -432,6 +488,8 @@ public static class ArticyPackageLoader
                 {
                     TaleManager.DialogueLocations[prompt.id] = locationName;
                 }
+
+                RecordWalk(prompt, passage);
 
                 return prompt;
             }
@@ -544,6 +602,44 @@ public static class ArticyPackageLoader
                     Walk(option.NextPassageRef, false);
                 }
             }
+        }
+
+        /// <summary>
+        /// The NPCs of this conversation in the order <c>&lt;!--Standing:--&gt;</c> asks for, ready
+        /// for LocationOrderOverride. Empty when the passage says nothing, which leaves the game to
+        /// seat everyone in speaking order.
+        /// </summary>
+        List<ulong> StandingOrder(TweeFile.Passage passage, List<ulong> characters)
+        {
+            List<ulong> order = new List<ulong>();
+
+            foreach (string name in GetStandingFromComments(passage.Comments))
+            {
+                ulong speaker = GetSpeakerIDFromMessage(name + ":");
+
+                // The player is always the first of the cast the game builds, so naming them here
+                // does nothing. Worth saying, because an author will reasonably expect it to work.
+                if (speaker == TaleManager.Player)
+                {
+                    APILogger.LogInfo("Passage " + passage.ID + " lists '" + name + "' in its Standing order. "
+                                      + "The player always stands first and cannot be moved, so this is ignored.");
+                    continue;
+                }
+
+                if (!characters.Contains(speaker))
+                {
+                    APILogger.LogWarning("Passage " + passage.ID + " lists '" + name + "' in its Standing order, "
+                                         + "but they say nothing in this conversation. They will be brought along "
+                                         + "and stand there in silence - remove them, or give them a line.");
+                }
+
+                if (!order.Contains(speaker))
+                {
+                    order.Add(speaker);
+                }
+            }
+
+            return order;
         }
 
         ArticyObject GetArticyObjectParent(Type typeFromString)
@@ -751,6 +847,115 @@ public static class ArticyPackageLoader
         }
 
         return "";
+    }
+
+    /// <summary>Whether a passage carries a WalkTo directive at all, however well written.</summary>
+    public static bool HasWalkToComment(List<string> comments)
+    {
+        foreach (string comment in comments)
+        {
+            if (comment.Trim().StartsWith("WalkTo:", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Who walks where while a step of the tale is live -
+    /// <c>&lt;!--WalkTo:Nora Burrows-&gt;Ruby's Pond--&gt;</c>. The arrow reads the way a Twine link
+    /// does: the name on the left goes to the place on the right.
+    /// </summary>
+    public static bool GetWalkToFromComments(List<string> comments, out string npcName, out string locationName)
+    {
+        npcName = "";
+        locationName = "";
+
+        foreach (string comment in comments)
+        {
+            string text = comment.Trim();
+            if (!text.StartsWith("WalkTo:", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            text = text.Substring(7).Trim();
+            int arrow = text.IndexOf("->", StringComparison.Ordinal);
+            if (arrow < 0)
+            {
+                APILogger.LogError("<!--WalkTo:" + text + "--> does not say where to. Write it with an arrow, "
+                                   + "as <!--WalkTo:Nora Burrows->Ruby's Pond-->.");
+                return false;
+            }
+
+            npcName = text.Substring(0, arrow).Trim();
+            locationName = text.Substring(arrow + 2).Trim();
+
+            if (npcName.Length == 0 || locationName.Length == 0)
+            {
+                APILogger.LogError("<!--WalkTo:" + text + "--> is missing "
+                                   + (npcName.Length == 0 ? "who walks" : "where they go") + ". Write it as "
+                                   + "<!--WalkTo:Nora Burrows->Ruby's Pond-->.");
+                return false;
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Files a walk against the node whose quest brackets it, for TaleManager to bind once the
+    /// package is registered.
+    /// </summary>
+    private static void RecordWalk(ArticyObject node, TweeFile.Passage passage)
+    {
+        if (node == null || !GetWalkToFromComments(passage.Comments, out string npcName, out string locationName))
+        {
+            return;
+        }
+
+        TaleManager.TaleWalks[node.id] = new TaleManager.TaleWalk
+        {
+            NodeID = node.id,
+            NpcID = GetSpeakerIDFromMessage(npcName + ":"),
+            NpcName = npcName,
+            LocationName = locationName,
+            PassageName = passage.ID
+        };
+    }
+
+    /// <summary>
+    /// The order the NPCs of a conversation stand in -
+    /// <c>&lt;!--Standing:Nefi,Farmer Cotton--&gt;</c>. The game seats character i of its cast in
+    /// blocking slot i-1, so the first name here gets the seat nearest the player. Names it does not
+    /// mention keep their speaking order behind the ones it does.
+    /// </summary>
+    public static List<string> GetStandingFromComments(List<string> comments)
+    {
+        foreach (string comment in comments)
+        {
+            if (!comment.Trim().StartsWith("Standing:", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            List<string> names = new List<string>();
+            foreach (string name in comment.Trim().Substring(9).Split(','))
+            {
+                if (!string.IsNullOrEmpty(name.Trim()))
+                {
+                    names.Add(name.Trim());
+                }
+            }
+
+            return names;
+        }
+
+        return new List<string>();
     }
 
     /// <summary>

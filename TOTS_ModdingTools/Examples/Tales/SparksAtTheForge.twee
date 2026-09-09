@@ -13,9 +13,9 @@ SparksAtTheForge
 
 
 :: Root SparksAtTheForge {"position":"900,150","size":"100,100"}
-A conversation at Nefi's forge that Gandalf wanders into.
-Demonstrates character-specific emotes, a wide range of camera shots, and three
-characters in one conversation.
+A conversation at Nefi's forge that Farmer Cotton wanders into.
+Demonstrates Nefi's character-specific emotes, a wide range of camera shots, and
+three characters in one conversation, with Standing deciding who stands where.
 
 [[AutoStart->Prompt AskNefi]]
 
@@ -25,6 +25,7 @@ characters in one conversation.
 
 :: Prompt AskNefi {"position":"900,400","size":"100,100"}
 <!--Location:Nefi's Forge-->
+<!--Standing:Nefi,Farmer Cotton-->
 
 [[Ask Nefi what she's making->Dialogue Forge_Opening]]
 
@@ -61,30 +62,30 @@ Nefi: Never too busy to talk, $player. The iron doesn't mind waiting.
 Nefi: Forty. Old Noakes counted them out himself, twice, in case I doubted him.
 I did doubt him. He counted them a third time.
 
-[[That sounds like him.->Dialogue Gandalf_1]]
-[[Could I help at all?->Dialogue Gandalf_1]]
+[[That sounds like him.->Dialogue Cotton_1]]
+[[Could I help at all?->Dialogue Cotton_1]]
 
 <!--Emote:Nefi_Talk02-->
 <!--CameraShot:R_Close_Shot-->
 
 
-:: Dialogue Gandalf_1 {"position":"900,775","size":"100,100"}
-Gandalf: Forty hinges is a great many doors.
+:: Dialogue Cotton_1 {"position":"900,775","size":"100,100"}
+Farmer: Forty hinges. That's a lot of doors for one village.
 
-[[Where did you come from?->Dialogue Gandalf_2]]
-[[Nobody heard you arrive.->Dialogue Gandalf_2]]
+[[How long have you been there?->Dialogue Cotton_2]]
+[[We never heard you come in.->Dialogue Cotton_2]]
 
-<!--Emote:Gandalf_Talk01-->
-<!--CameraShot:L_Wide_Shot-->
+<!--Emote:Talk-->
+<!--CameraShot:R_Wide_Shot-->
 
 
-:: Dialogue Gandalf_2 {"position":"900,900","size":"100,100"}
-Gandalf: I have been standing here for some while. You were both very absorbed.
+:: Dialogue Cotton_2 {"position":"900,900","size":"100,100"}
+Farmer: Been stood here a fair while. Neither of you looked up once.
 
-[[We were, rather.->Dialogue Nefi_3]]
+[[We were rather busy.->Dialogue Nefi_3]]
 
-<!--Emote:Gandalf_Pleased-->
-<!--CameraShot:L_High_Wide-->
+<!--Emote:Pleased-->
+<!--CameraShot:R_Two_Shot-->
 
 
 :: Dialogue Nefi_3 {"position":"900,1025","size":"100,100"}
@@ -107,10 +108,10 @@ Nefi: There is always tea in the pot. Sit down before the pair of you fall down.
 
 
 :: Exit StayForTea {"position":"750,1400","size":"100,100"}
-Gandalf: A wise decision. They are so rarely offered twice.
+Farmer: Sensible. You'll not get asked twice round here.
 
-<!--Emote:Gandalf_Approval-->
-<!--CameraShot:L_Two_Shot-->
+<!--Emote:Approval-->
+<!--CameraShot:R_Two_Shot-->
 
 
 :: Exit LeaveThemToIt {"position":"1050,1275","size":"100,100"}

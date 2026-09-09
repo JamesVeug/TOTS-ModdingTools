@@ -440,7 +440,7 @@ public static class ArticyFactory
         return bye;
     }
 
-    public static QuestDialoguePrompt CreateQuestDialoguePrompt(ulong id, ArticyObject parentNode, string technicalName, string menuText, ulong triggerNPC, List<ulong> characters, string condition = "Player.InQuestLockdown == false", string taskDescription = "")
+    public static QuestDialoguePrompt CreateQuestDialoguePrompt(ulong id, ArticyObject parentNode, string technicalName, string menuText, ulong triggerNPC, List<ulong> characters, List<ulong> standingOrder, string condition = "Player.InQuestLockdown == false", string taskDescription = "")
     {
         QuestDialoguePrompt rootNode = ScriptableObject.CreateInstance<QuestDialoguePrompt>();
         rootNode.id = id;
@@ -510,9 +510,13 @@ public static class ArticyFactory
         template.value.mDialogueSpeakers = new ArticyValueDialogueSpeakersFeature();
         template.value.DialogueSpeakers = new DialogueSpeakersFeature();
         template.value.DialogueSpeakers.mOwnerId = rootNode.id;
-        template.value.DialogueSpeakers.mLocationOrderOverride = new ArticyValueArticyModelList();
-        template.value.DialogueSpeakers.mLocationOrderOverride.list = new List<ArticyObject>();
-        template.value.DialogueSpeakers.mLocationOrderOverride.listIds = [];
+        // Who stands where. DialogueManager builds its cast as player, then this list, then the
+        // speakers below, and warps character i to blocking slot i-1 - so this is the only say a
+        // tale has in seating. 71 shipped containers use it; ours left it empty until now.
+        template.value.DialogueSpeakers.mLocationOrderOverride = new ArticyValueArticyModelList()
+        {
+            listIds = standingOrder.ToArray(),
+        };
         template.value.DialogueSpeakers.mSpeakers = new ArticyValueArticyModelList()
         {
             listIds = characters.ToArray(),
@@ -577,7 +581,7 @@ public static class ArticyFactory
     /// condition, and no TaskTrackerStep - a forced conversation cannot carry a tracker line of its
     /// own, so the enclosing Root/SubQuest description is what the player keeps reading.
     /// </summary>
-    public static QuestDialogueForced CreateQuestDialogueForced(ulong id, ArticyObject parentNode, string technicalName, List<ulong> characters)
+    public static QuestDialogueForced CreateQuestDialogueForced(ulong id, ArticyObject parentNode, string technicalName, List<ulong> characters, List<ulong> standingOrder)
     {
         QuestDialogueForced forced = ScriptableObject.CreateInstance<QuestDialogueForced>();
         forced.id = id;
@@ -644,9 +648,11 @@ public static class ArticyFactory
         template.value.mDialogueSpeakers = new ArticyValueDialogueSpeakersFeature();
         template.value.DialogueSpeakers = new DialogueSpeakersFeature();
         template.value.DialogueSpeakers.mOwnerId = forced.id;
-        template.value.DialogueSpeakers.mLocationOrderOverride = new ArticyValueArticyModelList();
-        template.value.DialogueSpeakers.mLocationOrderOverride.list = new List<ArticyObject>();
-        template.value.DialogueSpeakers.mLocationOrderOverride.listIds = [];
+        // See CreateQuestDialoguePrompt: this is the seating order, player excluded.
+        template.value.DialogueSpeakers.mLocationOrderOverride = new ArticyValueArticyModelList()
+        {
+            listIds = standingOrder.ToArray(),
+        };
         template.value.DialogueSpeakers.mSpeakers = new ArticyValueArticyModelList()
         {
             listIds = characters.ToArray(),

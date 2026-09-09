@@ -267,6 +267,36 @@ Mind the nettles on the way, they're vicious this time of year.
 <!--CameraShot:L_Mid_Shot-->
 ```
 
+**When the player is the one speaking**
+
+You can write a line in the player's own voice — `You:`, `Me:` or `Player:`. When you do, the very
+next passage has to be someone else's line, and it cannot offer a choice of its own: the player
+picks one thing to say, says it, and then somebody answers.
+
+```twee
+:: Dialogue Tea_Short
+You: I really can't, Delphi. Another time?
+
+[[But I'll hear it eventually.->Dialogue Delphi_Short]]
+
+<!--Emote:Apologetic-->
+<!--CameraShot:R_Mid_Shot-->
+
+
+:: Dialogue Delphi_Short
+Delphi: You'll hear it eventually, whether you stop or not. Doorstep it is.
+
+[[Go on then.->Dialogue Tea_3]]
+```
+
+The wording on the link out of the player's line is not shown — the conversation simply carries on
+— so write the choice on Delphi's line instead, as above. Give the player's line two links and the
+log will tell you: only the first is followed.
+
+> **Why:** the game doesn't give the player's line a speech bubble of its own. It shows it as the
+> option you just picked, and while it's doing that it won't accept another choice. Ask it for one
+> and the conversation stops dead, with nothing in the log to say why.
+
 ---
 
 ## `Reward` — handing something over
@@ -361,6 +391,8 @@ The `<!--...-->` lines only do anything on certain types. On any other type they
 | `<!--Emote:...-->` | `Dialogue`, `Exit` | The animation the speaker plays — see [Emotes.md](Emotes.md) |
 | `<!--CameraShot:...-->` | `Dialogue`, `Exit` | How the camera frames the line — see [CameraShots.md](CameraShots.md) |
 | `<!--Location:...-->` | `Prompt`, `Dialogue`, `Exit` | Where this conversation happens — see [Locations.md](Locations.md) |
+| `<!--Standing:...-->` | `Prompt`, `Dialogue`, `Exit` | Who stands where, when more than one NPC is in the scene — see [NpcNames.md](NpcNames.md) |
+| `<!--WalkTo:...-->` | `Root`, `SubQuest`, `Prompt` | Sends a character to a place for as long as that step lasts — see [WalkTo.md](WalkTo.md) |
 | `<!--ItemID:...-->` | `Reward` | An item to hand over. Repeat the line for more than one |
 | `<!--RewardGiver:...-->` | `Reward` | Who hands it over, if not the NPC whose conversation it is |
 
@@ -425,6 +457,15 @@ hears about a prompt once its own quest activates. (Prompts do get a
 dispatched by a numeric handler id the game generates at build time, so a hand-written one never
 runs.) A passage's technical name is `<StoryTitle>_<PassageTitle>` with spaces replaced by
 underscores, which is also what a voice-line `.wav` has to be named after.
+
+A line the player speaks and the line after a `Reward` are the same case: `DialoguePanel
+.InitDialogue` builds a player-spoken line as the selected-response chip rather than a dialogue box
+and holds `m_CanProceed` false around it, and `RewardSequenceNode.DoDefaultResponse` advances only
+when the one response waiting is `IsEffectivelyEmpty(MenuText)`. Either one, given wording to click,
+locks the conversation for good with nothing in the log. The loader drops the menu text after both
+(`MustBeFollowedByAPlainContinue` in `ArticyPackageLoader.cs`). The shipped game agrees: all 509
+player lines with menu text in Tales, RelationshipTales and Discoveries are followed by a line with
+none.
 
 A `Reward` has no "give the player an item" call to lean on — the game grants items only through a
 key into its `RewardsDatabase`. So each `Reward` passage adds an entry to that database

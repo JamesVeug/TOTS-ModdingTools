@@ -71,6 +71,7 @@ Fosco: You're a good neighbour, and no mistake. She'll be down by the pond.
 [[Tell Nora that Fosco is worried->Dialogue Nora_1]]
 
 <!--Location:Ruby's Pond-->
+<!--WalkTo:Nora Burrows->Ruby's Pond-->
 
 
 :: Dialogue Nora_1 {"position":"900,1150","size":"100,100"}

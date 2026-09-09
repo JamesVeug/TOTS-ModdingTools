@@ -182,6 +182,42 @@ Nora: Took you long enough!
 
 ---
 
+## Who stands where
+
+The game has a fixed set of places to stand in a conversation: the player in one, and the NPCs in
+the rest. It fills them in the order the characters speak, so the first NPC to say anything gets the
+place nearest the player.
+
+`<!--Standing:-->` on the `Prompt` overrides that. Name the NPCs in the order you want them placed:
+
+```twee
+:: Prompt AskNefi
+[[Ask Nefi what she's making->Dialogue Forge_Opening]]
+
+<!--Location:Nefi's Forge-->
+<!--Standing:Nefi,Farmer Cotton-->
+```
+
+Anyone you don't name keeps their speaking order behind the ones you do. There's no need to write it
+at all for a conversation with one NPC in it — there's only one place for them to go.
+
+> **The first place is the one the camera is built around.** Every camera shot is framed on the
+> player and the NPC nearest them; the places further out are off to the side, and a shot can easily
+> end up looking at a spot the third character isn't standing in. So put the character who does most
+> of the talking first, and prefer `Two_Shot` or a wide shot for lines spoken by the ones behind
+> them.
+>
+> There is room for five NPCs, which is more than a readable conversation wants. Go over it and the
+> extras are dropped in the middle of the scene where nothing is looking; the log says so:
+>
+> ```
+> Tale 'X' has 6 NPCs speaking in one conversation, but the game only has somewhere to stand for 5.
+> ```
+
+The player is always placed first and can't be moved, so naming `You` here does nothing.
+
+---
+
 ## If a character says the wrong line
 
 A name the game doesn't recognise **doesn't stop the tale loading**. It quietly becomes the player

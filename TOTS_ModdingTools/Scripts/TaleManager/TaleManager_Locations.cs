@@ -252,8 +252,11 @@ public static partial class TaleManager
     /// tales use - a DialogueLocation registered against a dialogue id - so the player and every
     /// NPC speaker are moved, the shot is framed, and nobody is left mid-sentence in the road.
     /// </summary>
-    private static bool StageDialogueAt(ulong dialogueId, string technicalName, string locationName)
+    private static bool StageDialogueAt(ArticyObject dialogue, string locationName)
     {
+        ulong dialogueId = dialogue.id;
+        string technicalName = dialogue.technicalName;
+
         if (stagedDialogues.Contains(dialogueId))
         {
             return true;
@@ -266,7 +269,7 @@ public static partial class TaleManager
         }
 
         GameObject go = new GameObject("TaleLocation_" + technicalName);
-        go.transform.SetParent(taleBehaviourContainer);
+        go.transform.SetParent(EnsureTaleBehaviourContainer());
         go.transform.SetPositionAndRotation(where.position, where.rotation);
         go.SetActive(false);
 
@@ -278,7 +281,93 @@ public static partial class TaleManager
         Singleton<DialogueManager>.Instance.AddLocator(dialogueId, location);
         stagedDialogues.Add(dialogueId);
         APILogger.LogInfo("Staged '" + technicalName + "' at '" + locationName + "' (" + where.position + ")");
+        WarnIfTooManyToSeat(dialogue);
         return true;
+    }
+
+    /// <summary>
+    /// How many NPCs the game's default blocking rig has somewhere to stand. Read once; the rig is a
+    /// prefab on the DialogueManager and never changes.
+    /// </summary>
+    private static int npcSeats = -1;
+
+    private static int NpcSeats()
+    {
+        if (npcSeats >= 0)
+        {
+            return npcSeats;
+        }
+
+        DialogueManager manager = Singleton<DialogueManager>.Instance;
+        // A conversation we stage never carries a blocking rig of its own, so this is the one the
+        // game will use: DecideWhatDialogueBlockingToUse falls through to it when the locator has no
+        // DefaultBlocking, which ours never does.
+        DialogueBlocking blocking = manager == null ? null : manager.m_DefaultBlocking;
+        npcSeats = blocking == null || blocking.m_NPCs == null ? 0 : blocking.m_NPCs.Length;
+
+        // Where those places actually are, relative to the middle of the conversation. An empty slot
+        // is not skipped - GetNPCLocal hands back the identity matrix for it, which drops that
+        // character on the middle of the scene - so a null here is as interesting as a distant one.
+        if (blocking != null)
+        {
+            System.Text.StringBuilder layout = new System.Text.StringBuilder();
+            layout.Append("Dialogue blocking rig '").Append(blocking.name).Append("': ")
+                  .Append(npcSeats).Append(" NPC place(s). Player at ")
+                  .Append(Local(blocking, blocking.m_Player));
+
+            for (int i = 0; i < npcSeats; i++)
+            {
+                layout.Append(", NPC ").Append(i).Append(" at ").Append(Local(blocking, blocking.m_NPCs[i]));
+            }
+
+            APILogger.LogInfo(layout.ToString());
+        }
+
+        return npcSeats;
+
+        string Local(DialogueBlocking rig, Transform slot)
+        {
+            if (slot == null)
+            {
+                return "(empty - lands on the middle of the scene)";
+            }
+
+            Vector3 offset = rig.transform.InverseTransformPoint(slot.position);
+            return offset.ToString("0.##") + " " + offset.magnitude.ToString("0.##") + "m out";
+        }
+    }
+
+    /// <summary>
+    /// A conversation with more NPCs than the rig has places to put them is the one failure here that
+    /// looks like nothing at all: DialogueBlocking.GetNPCLocal returns the identity matrix for a slot
+    /// that does not exist, so the extra character is warped onto the middle of the scene rather than
+    /// to either side, and every camera shot then frames a spot they are not standing in.
+    /// </summary>
+    private static void WarnIfTooManyToSeat(ArticyObject dialogue)
+    {
+        if (!(dialogue is IObjectWithFeatureDialogueSpeakers withSpeakers))
+        {
+            return;
+        }
+
+        int npcs = 0;
+        foreach (ArticyObject speaker in withSpeakers.GetFeatureDialogueSpeakers().Speakers)
+        {
+            if (speaker != null && speaker.id != Player)
+            {
+                npcs++;
+            }
+        }
+
+        int seats = NpcSeats();
+        if (npcs > seats)
+        {
+            APILogger.LogWarning("Tale '" + dialogue.technicalName + "' has " + npcs + " NPCs speaking in one "
+                                 + "conversation, but the game only has somewhere to stand for " + seats
+                                 + ". The rest are put in the middle of the scene, where no camera shot is "
+                                 + "looking. Use <!--Standing:--> to choose who gets a place, or split the "
+                                 + "conversation so fewer of them are in it at once.");
+        }
     }
 
     private static readonly HashSet<ulong> stagedDialogues = new HashSet<ulong>();
@@ -304,6 +393,7 @@ public static partial class TaleManager
         // Same story as staging: the RewardsManager is a scene object that does not exist when
         // tales load, so a tale's rewards go into the game's list as soon as it turns up.
         EnsureTaleRewardsRegistered();
+        TickWalks();
 
         if (pendingStaging.Count == 0)
         {
@@ -314,7 +404,7 @@ public static partial class TaleManager
         foreach (KeyValuePair<ulong, string> pair in pendingStaging)
         {
             ArticyObject prompt = GetArticyObject<ArticyObject>(pair.Key);
-            if (prompt != null && StageDialogueAt(pair.Key, prompt.technicalName, pair.Value))
+            if (prompt != null && StageDialogueAt(prompt, pair.Value))
             {
                 (staged ?? (staged = new List<ulong>())).Add(pair.Key);
             }

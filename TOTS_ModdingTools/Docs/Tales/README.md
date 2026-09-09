@@ -14,6 +14,7 @@ The rest of these pages are lists to look things up in:
 | [DialogueTypes.md](DialogueTypes.md) | How a tale file is put together, and the six passage types |
 | [NpcNames.md](NpcNames.md) | Which characters you can write dialogue for, and how to spell their names |
 | [Locations.md](Locations.md) | Named places, and holding a conversation at one |
+| [WalkTo.md](WalkTo.md) | Sending a character somewhere while a tale is waiting |
 | [Emotes.md](Emotes.md) | Every animation you can give a line |
 | [CameraShots.md](CameraShots.md) | Every camera angle you can give a line |
 | [Twine.md](Twine.md) | Twine itself — the editor, and what a `.twee` file is |
@@ -27,7 +28,7 @@ deliberately **not** loaded by the game — copy one somewhere else in `plugins/
 |---|---|
 | `HaveTeaWithOrlo.twee` | A conversation that unlocks a second one, walking somewhere partway through it, and an NPC handing over items |
 | `ACupOfSomething.twee` | A `Root` going straight to a `Prompt`, three endings, the player speaking for themselves |
-| `ANeighbourlyFavour.twee` | Two `SubQuest` stages in sequence, two `Prompt`s on two different characters |
+| `ANeighbourlyFavour.twee` | Two `SubQuest` stages in sequence, two `Prompt`s on two different characters, a character walking somewhere to wait for you |
 | `SparksAtTheForge.twee` | Three characters in one conversation, character-specific emotes, a wide range of camera shots |
 
 Between them they use every passage type, every camera shot, and a good spread of emotes — so if

@@ -272,6 +272,7 @@ public static partial class TaleManager
         // Effects are bound after every package is registered, so a behaviour can always resolve
         // the node it is attached to.
         ApplyDialogueLocations();
+        ApplyTaleWalks();
     }
 
     public static void AddTestDialogue()
@@ -377,7 +378,7 @@ public static partial class TaleManager
         
         MainSubQuest questRoot = ArticyFactory.CreateMainSubQuest(++id, root, "ModdingTools_StartingTale_SubQuest", "", "", QuestType.PrimaryTale);
         
-        QuestDialoguePrompt prompt = ArticyFactory.CreateQuestDialoguePrompt(++id, questRoot, "ModdingTools_StartingTale", "Greeting for Nick T", OrloProudfoot, [OrloProudfoot, Player]);
+        QuestDialoguePrompt prompt = ArticyFactory.CreateQuestDialoguePrompt(++id, questRoot, "ModdingTools_StartingTale", "Greeting for Nick T", OrloProudfoot, [OrloProudfoot, Player], []);
         
         // Inner dialogue
         NPCDialogue orlo1 = ArticyFactory.CreateNpcDialogue(++id, prompt, "ModdingTools_OrloTalk", "Why hullo [Player.Name]!", "", OrloProudfoot, Emote_Greet, CameraShot_R_Close_Shot);
