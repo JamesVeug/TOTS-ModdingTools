@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -21,6 +21,12 @@ namespace TOTS_ModdingTools;
 [BepInPlugin(PLUGIN_GUID, PLUGIN_NAME, PLUGIN_VERSION)]
 internal class ModdingToolsPlugin : BaseUnityPlugin
 {
+    [ConfigButton("Download TOTS Editor")]
+    private static void DownloadEditor()
+    {
+        UnityEngine.Application.OpenURL("https://github.com/JamesVeug/TOTS-ModdingTools/releases");
+    }
+
     public const string PLUGIN_GUID = "TOTS.ModdingTools";
     public const string PLUGIN_NAME = "TOTS Modding Tools";
     public const string PLUGIN_VERSION = "0.3.0";

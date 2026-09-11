@@ -190,8 +190,10 @@ live game managers and only work inside the running game.
 
 - Build: `dotnet build TOTS_Editor/TOTS_Editor.csproj -c Debug`. Building the solution also builds
   the mod first (dependency).
-- `DeployEditor` target (`AfterTargets=Build`) copies the editor output to the NexusMods staging
-  tree and to the live `BepInEx/plugins/ModdingTools/Editor/`. It does **not** copy game DLLs
+- `DeployEditor` target (`AfterTargets=Build`) copies the editor to the separate
+  `bin/<Configuration>/GitHub/TOTS_Editor/BepInEx/plugins/ModdingTools/Editor/` staging tree
+  and to the live `BepInEx/plugins/ModdingTools/Editor/`. Zip `GitHub/TOTS_Editor/` for a
+  GitHub release and extract into the game folder. Never bundle the editor in Nexus Mods uploads. It does **not** copy game DLLs
   (`Private=false`) and does **not** launch the game.
 - Note: the **mod's** own `Deploy` target launches `TotS.exe` after every mod build — building the
   editor can trigger a mod rebuild and thus a game launch. Close the game after if you don't want it.
@@ -217,7 +219,7 @@ live game managers and only work inside the running game.
   enabled aspect body as empty even when it renders correctly live. To verify aspect/field rendering,
   capture the real window (launch the exe and `CopyFromScreen`) rather than trusting `--screenshot`.
 - **Distribution** — the deploy is framework-dependent, so end users need the **.NET 8 Desktop
-  Runtime**. For a Nexus release, publish self-contained: `dotnet publish -c Release -r win-x64
+  Runtime**. For a self-contained GitHub editor release, publish separately: `dotnet publish -c Release -r win-x64
   --self-contained`.
 - **Export required** — with no exported data the editor is gated (see §5) and "New Item" has no
   templates.

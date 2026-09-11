@@ -326,3 +326,20 @@ Note the technical name "DFr_FFAD5DBE.Text" (We just want "DFr_FFAD5DBE")
 - Create a .wav file of the sound you want to play and name it DFr_FFAD5DBE_en.wav (_en indicates English)
 - Put it somewhere in the plugins folder
 - The sound should not play next time you open the game.
+## Mod settings buttons
+
+Add `ConfigButtonAttribute` to a method on your `BaseUnityPlugin` subclass:
+
+```csharp
+[TOTS_ModdingTools.ConfigButton("Open mod website")]
+private void OpenWebsite()
+{
+    UnityEngine.Application.OpenURL("https://example.com");
+}
+```
+
+The Mods tab discovers these methods on every loaded mod and places the buttons under that
+mod's heading alongside its config controls. A heading is created even when the mod has no
+config entries; no dummy config value is written. Public/private and static/instance methods
+are supported, including inherited methods. Methods must be synchronous, non-generic,
+parameterless and return `void`. Invalid methods are logged and skipped; click failures are logged.

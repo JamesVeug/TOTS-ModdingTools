@@ -1,4 +1,4 @@
-﻿# CLAUDE.md
+# CLAUDE.md
 
 Guidance for Claude working in this repository.
 
@@ -96,6 +96,11 @@ Working on this area:
 - `$(TOTSPath)` (game install) and `$(BepInExPath)` are defined in the shared `Directory.Path.props`.
 - The **mod's** `Deploy` target copies the plugin into the live `BepInEx/plugins/` **and launches
   `TotS.exe`** after every mod build. Building the editor can trigger a mod rebuild → a game launch;
-  close the game afterwards if unwanted. The **editor's** `DeployEditor` target copies it to
-  `BepInEx/plugins/ModdingTools/Editor/` and does not launch the game.
+  close the game afterwards if unwanted. The **editor's** `DeployEditor` target stages a separate
+  download in `TOTS_Editor/bin/<Configuration>/GitHub/TOTS_Editor/` and copies it to the live
+  `BepInEx/plugins/ModdingTools/Editor/` for testing.
+- **Never include the editor or its executable in Nexus Mods uploads.** Zip the separate
+  `GitHub/TOTS_Editor/` folder for a GitHub release; preserve its `BepInEx/` installation layout.
+  Users download it from https://github.com/JamesVeug/TOTS-ModdingTools/releases and extract it
+  into their game folder after installing the mod. Build exports the files; upload only when asked.
 - Only commit/push when asked.

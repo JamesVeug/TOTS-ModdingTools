@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using TOTS_ModdingTools;
 using TOTS_ModdingTools.Helpers;
 using BepInEx.Bootstrap;
@@ -394,6 +395,66 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
         public ConfigFile ConfigFile;
     }
 
+    /// <summary>Adds an action without creating a persisted configuration entry.</summary>
+    private void AddActionButton(string label, Action action)
+    {
+        ModeSelectorUI selector = m_SettingsUI.GetComponentInChildren<ModeSelectorUI>(true);
+        Button template = selector.m_ModeButtons[0].m_Button;
+        Button button = Instantiate(template, transform);
+        button.gameObject.name = label;
+        // Replace the event itself, including any serialized listeners inherited from the template.
+        button.onClick = new Button.ButtonClickedEvent();
+        button.onClick.AddListener(() => action());
+        DisableLocalization(button.gameObject);
+        button.GetComponentInChildren<TMP_Text>(true).text = label;
+        button.interactable = true;
+        LayoutElement layout = button.GetComponent<LayoutElement>();
+        if (layout == null) layout = button.gameObject.AddComponent<LayoutElement>();
+        layout.minHeight = 48f;
+        layout.preferredHeight = 48f;
+        button.gameObject.SetActive(true);
+        m_Buttons.Add(button.gameObject);
+    }
+
+    private void AddConfigButtons(ModEntry mod)
+    {
+        // Scan each plugin instance, rather than its assembly: multiple mods can share an assembly.
+        // Walking declared methods also includes private methods on a plugin's base classes.
+        HashSet<MethodInfo> overrides = new HashSet<MethodInfo>();
+        for (Type type = mod.Plugin.Instance.GetType(); type != null && type != typeof(BepInEx.BaseUnityPlugin);
+             type = type.BaseType)
+        {
+            foreach (MethodInfo method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic |
+                         BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                         .OrderBy(m => m.MetadataToken))
+            {
+                if (method.IsVirtual && !overrides.Add(method.GetBaseDefinition())) continue;
+                ConfigButtonAttribute attribute = method.GetCustomAttribute<ConfigButtonAttribute>(true);
+                if (attribute == null) continue;
+                if (method.ContainsGenericParameters || method.ReturnType != typeof(void) ||
+                    method.GetParameters().Length != 0 ||
+                    method.IsDefined(typeof(System.Runtime.CompilerServices.AsyncStateMachineAttribute), false))
+                {
+                    APILogger.LogWarning($"Config button {mod.ModName}.{method.Name} must be a non-generic, synchronous parameterless void method.");
+                    continue;
+                }
+
+                AddActionButton(attribute.Label, () =>
+                {
+                    try
+                    {
+                        method.Invoke(method.IsStatic ? null : mod.Plugin.Instance, null);
+                    }
+                    catch (Exception e)
+                    {
+                        Exception cause = e is TargetInvocationException invocation ? invocation.InnerException ?? e : e;
+                        APILogger.LogError($"Config button {mod.ModName}.{method.Name} failed: {cause}");
+                    }
+                });
+            }
+        }
+    }
+
     private void PopulateMods()
     {
         APILogger.LogInfo("Populating Mods Settings Section");
@@ -444,6 +505,8 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
             go.SafeGetComponentInChildren<TMP_Text>().text = modVersion != null
                 ? $"{modName} v{modVersion}"
                 : modName;
+
+            AddConfigButtons(mod);
 
             ConfigFile file = mod.ConfigFile;
             if (file == null)

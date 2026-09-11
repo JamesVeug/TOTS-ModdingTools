@@ -81,15 +81,14 @@
         </Reference>
     </ItemGroup>
 
-    <!-- Copy the built editor next to the mod inside BepInEx (staging package + live game),
-         mirroring the mod's Deploy target. Does NOT launch the game. -->
+    <!-- Stage the editor separately for GitHub, never inside the Nexus Mods package. -->
     <Target Name="DeployEditor" AfterTargets="Build">
         <PropertyGroup>
-            <EditorStaging>..\TOTS_ModdingTools\bin\$(Configuration)\net48\NexusMods\Mod\BepInEx\plugins\ModdingTools\Editor</EditorStaging>
+            <EditorStaging>$(MSBuildProjectDirectory)\bin\$(Configuration)\GitHub\TOTS_Editor\BepInEx\plugins\ModdingTools\Editor</EditorStaging>
             <EditorLive>$(BepInExPath)\plugins\ModdingTools\Editor</EditorLive>
         </PropertyGroup>
         <ItemGroup>
-            <EditorOutput Include="$(OutputPath)\**\*.*" />
+            <EditorOutput Include="$(TargetDir)TOTS_Editor.exe;$(TargetDir)TOTS_Editor.dll;$(TargetDir)TOTS_Editor.deps.json;$(TargetDir)TOTS_Editor.runtimeconfig.json" />
         </ItemGroup>
         <Copy SourceFiles="@(EditorOutput)" DestinationFolder="$(EditorStaging)\%(RecursiveDir)" SkipUnchangedFiles="true" />
         <Copy SourceFiles="@(EditorOutput)" DestinationFolder="$(EditorLive)\%(RecursiveDir)" SkipUnchangedFiles="true" />
