@@ -343,3 +343,7 @@ mod's heading alongside its config controls. A heading is created even when the 
 config entries; no dummy config value is written. Public/private and static/instance methods
 are supported, including inherited methods. Methods must be synchronous, non-generic,
 parameterless and return `void`. Invalid methods are logged and skipped; click failures are logged.
+
+Button icons are optional: `[ConfigButton("Open website", ConfigButtonIcon.ExternalLink)]`.
+Supported values: `None` (default, text only) and `ExternalLink` (arrow leaving a square).
+The icon is bundled with Modding Tools and does not depend on the game's font.

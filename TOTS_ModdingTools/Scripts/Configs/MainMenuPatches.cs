@@ -52,6 +52,8 @@ public static class MainMenuPatches
 
         ModeSelectorButton newHeaderButton = GameObject.Instantiate(templateButton, templateButton.transform.parent);
         newHeaderButton.gameObject.name = ModsButtonName;
+        newHeaderButton.m_Icon.sprite = ModsSettingsSection.GetModsIcon();
+        newHeaderButton.m_Icon.preserveAspect = true;
         LocalizedText[] localizedTexts = newHeaderButton.gameObject.SafeGetComponentsInChildren<LocalizedText>(true);
         foreach (LocalizedText text in localizedTexts)
         {
@@ -396,7 +398,7 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
     }
 
     /// <summary>Adds an action without creating a persisted configuration entry.</summary>
-    private void AddActionButton(string label, Action action)
+    private void AddActionButton(string label, Action action, ConfigButtonIcon icon)
     {
         ModeSelectorUI selector = m_SettingsUI.GetComponentInChildren<ModeSelectorUI>(true);
         Button template = selector.m_ModeButtons[0].m_Button;
@@ -406,7 +408,14 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
         button.onClick = new Button.ButtonClickedEvent();
         button.onClick.AddListener(() => action());
         DisableLocalization(button.gameObject);
-        button.GetComponentInChildren<TMP_Text>(true).text = label;
+        TMP_Text caption = button.GetComponentInChildren<TMP_Text>(true);
+        caption.text = label;
+        ModeSelectorButton modeButton = button.GetComponent<ModeSelectorButton>();
+        Image iconImage = modeButton.m_Icon;
+        iconImage.sprite = icon == ConfigButtonIcon.ExternalLink ? GetExternalLinkIcon() : null;
+        iconImage.enabled = icon == ConfigButtonIcon.ExternalLink;
+        iconImage.preserveAspect = true;
+        iconImage.raycastTarget = false;
         button.interactable = true;
         LayoutElement layout = button.GetComponent<LayoutElement>();
         if (layout == null) layout = button.gameObject.AddComponent<LayoutElement>();
@@ -414,6 +423,36 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
         layout.preferredHeight = 48f;
         button.gameObject.SetActive(true);
         m_Buttons.Add(button.gameObject);
+    }
+
+    private static Sprite externalLinkIcon;
+    private static Sprite modsIcon;
+
+    internal static Sprite GetModsIcon()
+    {
+        if (modsIcon == null) modsIcon = LoadButtonIcon("ModsIcon");
+        return modsIcon;
+    }
+
+    private static Sprite GetExternalLinkIcon()
+    {
+        if (externalLinkIcon == null) externalLinkIcon = LoadButtonIcon("ExternalLink");
+        return externalLinkIcon;
+    }
+
+    private static Sprite LoadButtonIcon(string name)
+    {
+        using (var stream = typeof(ConfigButtonAttribute).Assembly.GetManifestResourceStream("TOTS_ModdingTools." + name + ".png"))
+        using (var buffer = new System.IO.MemoryStream())
+        {
+            stream.CopyTo(buffer);
+            Texture2D texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            texture.LoadImage(buffer.ToArray());
+            texture.hideFlags = HideFlags.HideAndDontSave;
+            Sprite sprite = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(0.5f, 0.5f));
+            sprite.hideFlags = HideFlags.HideAndDontSave;
+            return sprite;
+        }
     }
 
     private void AddConfigButtons(ModEntry mod)
@@ -450,7 +489,7 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
                         Exception cause = e is TargetInvocationException invocation ? invocation.InnerException ?? e : e;
                         APILogger.LogError($"Config button {mod.ModName}.{method.Name} failed: {cause}");
                     }
-                });
+                }, attribute.Icon);
             }
         }
     }

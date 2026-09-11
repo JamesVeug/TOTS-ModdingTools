@@ -21,7 +21,7 @@ namespace TOTS_ModdingTools;
 [BepInPlugin(PLUGIN_GUID, PLUGIN_NAME, PLUGIN_VERSION)]
 internal class ModdingToolsPlugin : BaseUnityPlugin
 {
-    [ConfigButton("Download TOTS Editor")]
+    [ConfigButton("Download TOTS Editor", ConfigButtonIcon.ExternalLink)]
     private static void DownloadEditor()
     {
         UnityEngine.Application.OpenURL("https://github.com/JamesVeug/TOTS-ModdingTools/releases");
