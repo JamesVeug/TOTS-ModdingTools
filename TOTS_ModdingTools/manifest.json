@@ -1,6 +1,6 @@
 ﻿{
   "name": "ModdingTools",
-  "version_number": "0.3.0",
+  "version_number": "0.4.0",
   "website_url": "https://www.nexusmods.com/talesoftheshirealordoftheringsgame/mods/3/",
   "github_url": "https://github.com/JamesVeug/TOTS-ModdingTools",
   "description": "Adds tools to make mods with JSON files or api for C#.",

@@ -22,10 +22,22 @@ Supports
 
 ## Editor
 
-The modding tools include an executable "TOTS Editor.exe" that can edit the game while it's running.
+TOTS Editor lets you create and edit items, recipes, meals and shop stock without writing JSON.
+It is a **separate download from GitHub**, not included in the Nexus Mods package.
 
-> NOTE: This is early days so has some hick-ups but should work!
+1. Install BepInEx and the Modding Tools mod using the instructions below.
+2. Open [GitHub releases](https://github.com/JamesVeug/TOTS-ModdingTools/releases) and download
+   `TOTS_Editor.zip` from the release's **Assets** list. You can also open this page from the game's
+   **Settings → Mods → Download TOTS Editor** button. Choose the editor release matching your mod version.
+3. Extract the entire ZIP into your game folder (the folder containing `TotS.exe`), merging its
+   `BepInEx` folder with the existing one. Keep all the editor files together.
+4. Run `BepInEx/plugins/ModdingTools/Editor/TOTS_Editor.exe` from the game folder.
+   The editor requires the **.NET 8 Desktop Runtime (Windows x64)**; install it if Windows prompts you.
+5. Before editing, export the game data using **Export Game to JSON** in the Mods tab (see section 2).
+   If the editor reports missing exports, complete the export in game, then click **Re-check** in the editor.
 
+The editor uses your installed game and mod files, so install those first rather than running it
+from inside the ZIP.
 
 ## 1. How to install
 Install [BepInEx Pack for Tales of the Shire](https://www.nexusmods.com/talesoftheshirealordoftheringsgame/mods/6)
@@ -54,7 +66,7 @@ Run the game
 - Load a save (Or preferably start a new game)
 - Wait until you can now walk around the world (This will take a **VERY** long time!)
 - A new folder will be created that has all the .json files and images
-  - `TOTS\BepInEx\plugins\TOTS_ModdingTools\Exported`
+  - `TOTS\BepInEx\plugins\ModdingTools\Exported`
 
 ## 3. How to modify items (Milk, Crispy Fish Pie, Foragable Apples, Flour... etc)
 

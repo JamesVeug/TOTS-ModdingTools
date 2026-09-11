@@ -1,3 +1,18 @@
+# 0.4.0
+**New:**
+- Added support for custom tales (See Examples folder for tale examples)
+- Added support for Config buttons (ConfigButtonAttribute)
+- Added 'Download TOTS Editor' button to Mods tab
+- Added config to auto load most recent save when starting the game
+- Added docs to help create content
+
+**Changes:**
+- Modding tools no longer include Editor.exe since nexus mods think it's a virus. [Download from github instead!](https://github.com/JamesVeug/TOTS-ModdingTools/releases)
+
+**Fixes:**
+- Fixed some config options not working when added by other mods
+
+
 # 0.3.0
 **New:**
 - Added TOTS Editor executable to the game. Found in `BepInEx/plugins/ModdingTools/Editor/TOTS_Editor.exe`
@@ -14,6 +29,7 @@
 - Fixed sometimes Items not loading from .json
 - Fixed line numbers not showing for errors
 
+
 # 0.2.0
 - Added support to add new eye colors via JSON
 - Added support to add new hair colors via JSON
@@ -21,13 +37,16 @@
 - Can now play audio during dialogue by putting .wav files with the name of the dialogues technical name
 - Exporting now exports string tables
 
+
 # 0.1.2
 - Fixed Exporting only exporting Articy and nothing else
+
 
 # 0.1.1
 - Fixed BepInEx not loading the mod correctly due to incorrect `doorstop_config.ini`
 - Changed `CookingAspect.m_IsSeasoning` to CookingAspect.IsSeasoning
 - Nexus Mods now includes Source Code files in the download package
+
 
 # 0.1.0
 Initial Release
