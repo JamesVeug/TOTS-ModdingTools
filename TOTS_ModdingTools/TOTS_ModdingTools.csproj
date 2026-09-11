@@ -124,6 +124,11 @@
         </ItemGroup>
         <Copy SourceFiles="@(ModsFolder)" DestinationFolder="$(BepInExPath)\plugins\%(RecursiveDir)" />
 
+        <!-- ZIP only the installable mod tree; source staging and editor stay separate. -->
+        <ZipDirectory SourceDirectory="$(OutputPath)\NexusMods\Mod"
+                      DestinationFile="$(OutputPath)\NexusMods\TOTS_ModdingTools.zip"
+                      Overwrite="true" />
+
         <!-- Run Tales of ther Shire -->
         <Exec Command='call "$(TOTSPath)/TotS.exe"' IgnoreExitCode="true"/>
     </Target>

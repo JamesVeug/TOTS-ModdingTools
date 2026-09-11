@@ -92,6 +92,9 @@
         </ItemGroup>
         <Copy SourceFiles="@(EditorOutput)" DestinationFolder="$(EditorStaging)\%(RecursiveDir)" SkipUnchangedFiles="true" />
         <Copy SourceFiles="@(EditorOutput)" DestinationFolder="$(EditorLive)\%(RecursiveDir)" SkipUnchangedFiles="true" />
+        <ZipDirectory SourceDirectory="$(MSBuildProjectDirectory)\bin\$(Configuration)\GitHub\TOTS_Editor"
+                      DestinationFile="$(MSBuildProjectDirectory)\bin\$(Configuration)\GitHub\TOTS_Editor.zip"
+                      Overwrite="true" />
     </Target>
 
 </Project>

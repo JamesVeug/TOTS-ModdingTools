@@ -239,3 +239,10 @@ live game managers and only work inside the running game.
   inline as `base64:…`, or given as a rooted path. The preview refreshes on the field's `Leave` (the
   lookup recurses the plugins tree, so it's too costly per keystroke). "New Item" still copies a
   template's sibling icons; otherwise the modder places PNGs anywhere under `plugins/`.
+
+### Ready-to-upload archives
+
+Building the editor also builds the mod and automatically overwrites both upload archives:
+`bin/<Configuration>/GitHub/TOTS_Editor.zip` (GitHub) and
+`../TOTS_ModdingTools/bin/<Configuration>/net48/NexusMods/TOTS_ModdingTools.zip` (Nexus Mods).
+Both preserve the `BepInEx/` install layout. No manual zipping is needed.

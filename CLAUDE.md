@@ -104,3 +104,13 @@ Working on this area:
   Users download it from https://github.com/JamesVeug/TOTS-ModdingTools/releases and extract it
   into their game folder after installing the mod. Build exports the files; upload only when asked.
 - Only commit/push when asked.
+
+### Upload archives
+
+Each build overwrites its ready-to-upload ZIP (no manual compression):
+- Mod: `TOTS_ModdingTools/bin/<Configuration>/net48/NexusMods/TOTS_ModdingTools.zip` for Nexus Mods.
+- Editor: `TOTS_Editor/bin/<Configuration>/GitHub/TOTS_Editor.zip` for GitHub releases.
+
+Build `TOTS_Editor/TOTS_Editor.csproj` to generate both archives (it builds the mod first).
+Both archives start with `BepInEx/`, ready to extract into the game folder. The Nexus ZIP contains
+only the installable mod, not the source-code staging tree or editor. Upload only when asked.
