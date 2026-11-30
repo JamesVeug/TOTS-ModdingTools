@@ -26,6 +26,7 @@ them as starting points, not gospel.
 
 | Twee / Twine syntax | Status | Where |
 |---|---|---|
+| `::` passage header | Supported, at the start of a line only; `::` elsewhere is text | `TweeFile.cs:43` |
 | `:: StoryTitle` block | Recognised **by position only** (chunk 0) | `TweeFile.cs:48` |
 | `:: StoryData` block | Recognised by position (chunk 1); only `"start"` is read | `TweeFile.cs:53` |
 | `{"position":…,"size":…}` metadata | Stripped and ignored, correctly | `TweeFile.cs:98` |
@@ -45,18 +46,11 @@ them as starting points, not gospel.
 
 Roughly in the order I'd do them — earlier ones are cheap and prevent silent corruption.
 
-### 1. `::` is not line-anchored
+### 1. ~~`::` is not line-anchored~~ (fixed)
 
-```csharp
-string[] passages = allText.Split(new string[] { "::" }, StringSplitOptions.RemoveEmptyEntries);
-```
-
-`TweeFile.cs:41` splits on `::` **anywhere in the file**. The spec requires it at the start of a line.
-A URL, an emoticon, or a scope operator anywhere in dialogue silently shatters the file into
-fragments, and the resulting errors point at the wrong place entirely.
-
-Cheap fix, no authoring change, removes a whole class of confusing bug reports. Split on a
-line-anchored regex or walk the file line by line instead.
+`TweeFile.Parse` used to split on `::` **anywhere in the file**, so a URL, an emoticon or a scope
+operator in dialogue shattered the file into fragments. It now splits only on `::` at the start of a
+line, as the spec says, and drops whatever comes before the first passage.
 
 ### 2. Two of the four link forms are mis-parsed, not rejected
 

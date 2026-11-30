@@ -38,7 +38,12 @@ public class TweeFile
         PassageLookup.Clear();
 
         string allText = System.IO.File.ReadAllText(filePath);
-        string[] passages = allText.Split(new string[] { "::" }, System.StringSplitOptions.RemoveEmptyEntries);
+        // A passage starts with "::" at the start of a line. Anywhere else - a URL, a smiley - it is
+        // part of the text. Whatever comes before the first passage belongs to none and is dropped.
+        string[] chunks = System.Text.RegularExpressions.Regex.Split(allText, @"^::",
+            System.Text.RegularExpressions.RegexOptions.Multiline);
+        string[] passages = new string[Math.Max(0, chunks.Length - 1)];
+        Array.Copy(chunks, 1, passages, 0, passages.Length);
         for (var i = 0; i < passages.Length; i++)
         {
             var passage = passages[i];
