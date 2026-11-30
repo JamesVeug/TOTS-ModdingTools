@@ -58,6 +58,8 @@ Two small extras:
 - Write **`$player`** anywhere and it becomes the player's name.
 - If you want a character to say more than one line, just keep typing on the next line. Only the
   first line needs the `Speaker:` part.
+- A choice can't lead back to a passage the conversation has already been through (a loop). The
+  game leaves that choice out and says so in the log.
 
 ---
 

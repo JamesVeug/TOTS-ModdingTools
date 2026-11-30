@@ -119,14 +119,18 @@ below), which is how the shipped game does it.
 
 ### 6. No visited-set in the graph walk
 
-`parsedPassages` is populated at `ArticyPackageLoader.cs:96` and **never read**. `ParsePassage`
-recurses into every menu option unguarded (`:138-148`), so:
+`parsedPassages` is populated in `ArticyPackageLoader.FromTweeFile` and **never read**. `ParsePassage`
+recurses into every menu option, so:
 
 - **Diamonds duplicate.** Two options targeting the same passage rebuild that passage and its entire
   subtree twice, and it compounds downward. Each copy gets a fresh `NextID` but the *same* technical
   name, which matters for voice-line lookup and for `IsQuestComplete`.
-- **Cycles are fatal.** A passage linking back to an ancestor recurses until `StackOverflowException`,
-  which the `catch` in `LoadAllTales` cannot catch — the process dies.
+- ~~**Cycles are fatal.**~~ (fixed) A passage linking back to an ancestor used to recurse until
+  `StackOverflowException`, which the `catch` in `LoadAllTales` cannot catch, and the game died.
+  `ParsePassage` now keeps the passages on the current path (`passagePath`): a link back to one of
+  them is logged as an error and left out, and the passage it was on ends its branch there. A real
+  loop (wiring the link to the node already built) is not done: that node's menu text is the one
+  from the link it was first reached by, not the looping link's.
 
 Worth untangling carefully rather than quickly: the duplication may be load-bearing, since each
 incoming link supplies its own `mLocaKey_MenuText` from the transition it arrived on.

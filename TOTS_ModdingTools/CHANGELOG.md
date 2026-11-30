@@ -3,6 +3,7 @@
 - Fixed sliders in the Mods tab showing "Camera Sensitivity" instead of the setting's name and value
 - Fixed a tale breaking apart when `::` appears in its text (a passage starts with `::` only at the start of a line)
 - Tales now read Twine's `[[Target<-Text]]` and `[[Text|Target]]` links, not only `[[Text->Target]]`
+- Fixed the game crashing when a tale's choice leads back to an earlier passage: the link is left out and logged
 
 
 # 0.4.0

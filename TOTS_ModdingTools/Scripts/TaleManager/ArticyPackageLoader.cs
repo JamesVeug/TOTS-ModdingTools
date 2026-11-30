@@ -96,6 +96,9 @@ public static class ArticyPackageLoader
         // The scene containers built for located lines, so two branches arriving at the same scene
         // join it rather than each building their own.
         Dictionary<string, ArticyObject> sceneContainers = new Dictionary<string, ArticyObject>();
+        // The passages from the root down to the one being built. A link back to one of them is a
+        // loop, which would otherwise be built over and over until the game crashes.
+        List<string> passagePath = new List<string>();
 
         // previousPassage is null for the root; TaleManager.LoadAllTales wires the root to
         // Global_StartTales' output pin after the package is built (mirrors AddTestDialogue).
@@ -136,6 +139,18 @@ public static class ArticyPackageLoader
                 currentConversationNPC = enclosingConversationNPC;
                 return firstLine;
             }
+
+            // Each link builds its own copy of the passage it goes to, so a link back to a passage that
+            // leads here would never end. Leave it out; the branch then ends here instead.
+            if (passagePath.Contains(passage.ID))
+            {
+                string from = passagePath[passagePath.Count - 1];
+                APILogger.LogError("Passage " + from + " links back to " + passage.ID + ", which leads to it. "
+                                   + "Tales cannot loop back to an earlier passage, so this link is ignored.");
+                return null;
+            }
+
+            passagePath.Add(passage.ID);
 
             // Some lines the game will only move past on a plain continue: the wording of the link
             // out of them has to be dropped or the conversation locks up. See MustBeFollowedByAPlainContinue.
@@ -219,6 +234,7 @@ public static class ArticyPackageLoader
             }
 
             parents.Remove(node);
+            passagePath.RemoveAt(passagePath.Count - 1);
             currentConversationNPC = enclosingConversationNPC;
             return node;
         }
