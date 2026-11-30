@@ -117,22 +117,9 @@ public class TweeFile
                         line.EndsWith("]]", StringComparison.CurrentCultureIgnoreCase))
                     {
                         string optionText = line.Substring(2, line.Length - 4).Trim();
-                        string[] optionParts =
-                            optionText.Split(new string[] { "->" }, StringSplitOptions.RemoveEmptyEntries);
-                        if (optionParts.Length == 2)
-                        {
-                            Passage.MenuOption menuOption = new Passage.MenuOption();
-                            menuOption.Text = optionParts[0].Trim();
-                            menuOption.NextPassageID = optionParts[1].Trim();
-                            newPassage.MenuOptions.Add(menuOption);
-                        }
-                        else
-                        {
-                            Passage.MenuOption menuOption = new Passage.MenuOption();
-                            menuOption.Text = optionText;
-                            menuOption.NextPassageID = optionText;
-                            newPassage.MenuOptions.Add(menuOption);
-                        }
+                        Passage.MenuOption menuOption = new Passage.MenuOption();
+                        SplitLink(optionText, out menuOption.Text, out menuOption.NextPassageID);
+                        newPassage.MenuOptions.Add(menuOption);
                     }
                     else if (line.StartsWith("<!--", StringComparison.OrdinalIgnoreCase) &&
                              line.EndsWith("-->", StringComparison.CurrentCultureIgnoreCase))
@@ -215,6 +202,40 @@ public class TweeFile
                         $"Could not find passage for menu option: {option.NextPassageID} in passage: {passage.ID}");
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// Splits the inside of a link into the words the player sees and the passage it goes to, in all
+    /// four forms Twine writes: <c>[[Target]]</c>, <c>[[Text-&gt;Target]]</c>, <c>[[Target&lt;-Text]]</c>
+    /// and <c>[[Text|Target]]</c>. As in Twine, the rightmost <c>-&gt;</c> or the leftmost <c>&lt;-</c>
+    /// is the separator, and only without an arrow is the first <c>|</c>.
+    /// </summary>
+    private static void SplitLink(string link, out string text, out string target)
+    {
+        int right = link.LastIndexOf("->", StringComparison.Ordinal);
+        int left = link.IndexOf("<-", StringComparison.Ordinal);
+        int pipe = link.IndexOf('|');
+
+        if (right >= 0 && (left < 0 || right > left))
+        {
+            text = link.Substring(0, right).Trim();
+            target = link.Substring(right + 2).Trim();
+        }
+        else if (left >= 0)
+        {
+            target = link.Substring(0, left).Trim();
+            text = link.Substring(left + 2).Trim();
+        }
+        else if (pipe >= 0)
+        {
+            text = link.Substring(0, pipe).Trim();
+            target = link.Substring(pipe + 1).Trim();
+        }
+        else
+        {
+            text = link;
+            target = link;
         }
     }
 

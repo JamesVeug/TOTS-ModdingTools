@@ -50,7 +50,7 @@ Orlo: Why hullo there, $player!
 | `:: Dialogue Hello_1` | The title bar. **First word = the type** (`Dialogue`), rest = the name you chose. |
 | `{"position":...}` | Where the box sits in the Twine editor. The game ignores it. |
 | `Orlo: Why hullo...` | Who speaks, then what they say. Everything before the first `:` is the speaker. |
-| `[[Say this->Go here]]` | A choice the player can pick. Left of the `->` is what the player says, right of it is the title of the passage it leads to. |
+| `[[Say this->Go here]]` | A choice the player can pick. Left of the `->` is what the player says, right of it is the title of the passage it leads to. Twine's other ways of writing it, `[[Go here<-Say this]]` and `[[Say this\|Go here]]`, work too. |
 | `<!--Emote:Greet-->` | An instruction to the game. Always on its own line, always `<!--Key:Value-->`. |
 
 Two small extras:

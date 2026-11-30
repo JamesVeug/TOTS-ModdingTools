@@ -30,10 +30,10 @@ them as starting points, not gospel.
 | `:: StoryTitle` block | Recognised **by position only** (chunk 0) | `TweeFile.cs:48` |
 | `:: StoryData` block | Recognised by position (chunk 1); only `"start"` is read | `TweeFile.cs:53` |
 | `{"position":…,"size":…}` metadata | Stripped and ignored, correctly | `TweeFile.cs:98` |
-| `[[Target]]` | Supported | `TweeFile.cs:124` |
-| `[[Text->Target]]` | Supported | `TweeFile.cs:116` |
-| `[[Target<-Text]]` | **Mis-parsed** — see below | `TweeFile.cs:124` |
-| `[[Text\|Target]]` | **Mis-parsed** — see below | `TweeFile.cs:124` |
+| `[[Target]]` | Supported | `TweeFile.SplitLink` |
+| `[[Text->Target]]` | Supported (the rightmost `->`) | `TweeFile.SplitLink` |
+| `[[Target<-Text]]` | Supported (the leftmost `<-`) | `TweeFile.SplitLink` |
+| `[[Text\|Target]]` | Supported (the first `\|`, when there is no arrow) | `TweeFile.SplitLink` |
 | `<!--Key:Value-->` directives | Supported, whole-line only, 9 keys | `TweeFile.cs:138` |
 | Passage tags `[tag1 tag2]` | **Not parsed** — left glued to the passage name | `TweeFile.cs:95-99` |
 | `Speaker: line` | Supported (first prose line, split at first `:`); ignored on `Prompt` and `Reward` | `TweeFile.cs:145` |
@@ -52,16 +52,11 @@ Roughly in the order I'd do them — earlier ones are cheap and prevent silent c
 operator in dialogue shattered the file into fragments. It now splits only on `::` at the start of a
 line, as the spec says, and drops whatever comes before the first passage.
 
-### 2. Two of the four link forms are mis-parsed, not rejected
+### 2. ~~Two of the four link forms are mis-parsed, not rejected~~ (fixed)
 
-`TweeFile.cs:116` recognises only `->`. Both `[[Target<-Text]]` and `[[Text|Target]]` fall through to
-the `else` at `:124`, which sets `NextPassageID` to the **entire inner string**. The author gets
-`Could not find passage for menu option`, naming a "passage" that is really their whole link.
-
-Two things are wrong here and they're separable: the forms should be *supported* (they're standard,
-and the Twine editor writes them), and until they are, they should produce an error that names the
-actual problem. Supporting them is a handful of lines — split on the rightmost `->`, then the leftmost
-`<-`, then `|`, per the reference doc's separator rules.
+Only `->` used to be recognised: `[[Target<-Text]]` and `[[Text|Target]]` became a link to a
+"passage" named after the whole link. `TweeFile.SplitLink` now reads all four forms, by the reference
+doc's separator rules: the rightmost `->` or the leftmost `<-`, else the first `|`.
 
 ### 3. `StoryTitle` and `StoryData` are found by position
 
