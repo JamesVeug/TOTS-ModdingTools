@@ -227,15 +227,3 @@ and it is the first thing to use the effect hook the rest of this file keeps poi
   `QuestDialoguePromptTemplate` and looks purpose-built, but it is populated on **0 of the 129**
   shipped instances and its only consumer, `DialogueManager.QuestDialogueHandle.AddScheduleOverride`,
   has no caller anywhere in the assembly. Same shape as the Articy `DialogueLocation` feature.
-
-## Doc drift to clean up
-
-Found while surveying; unrelated to Twine compatibility but cheap to fix.
-
-- **`<!--Then:-->` is documented but does not exist.** `Docs/Tales/DialogueTypes.md` gives it a whole
-  section and lists it in the instruction table, and points readers at it as the correct alternative
-  to a construct it forbids. There is no handler for it in `Scripts/`; written as documented it lands
-  in `Passage.Comments` and is silently discarded. The examples use a link (`[[Then->Prompt X]]`)
-  instead, which works via the same-rank chaining path.
-- **`Locations.md` cites a log message that is never emitted** — "that location is not loaded right
-  now". That path returns false silently and `Tick()` retries.

@@ -163,9 +163,10 @@ Orlo: Thank you for coming over, $player!
 The name is wrong. Press **F10** for the full list, or stand where you want it and press **F9**. The
 message names exactly what your file asked for.
 
-**The log says `that location is not loaded right now`.**
-The name is right, but that part of the map wasn't loaded when the conversation began. Staging only
-works for locations the game currently has in memory.
+**The name is right, but nobody moves and the log says nothing.**
+That part of the map wasn't loaded yet. Staging only works for locations the game currently has in
+memory: the tale keeps trying and stages the conversation once that part of the map is loaded, so a
+conversation started before then happens where you are. Nothing is logged while it waits.
 
 **The player moves but a character doesn't.**
 Characters are brought along by having a line somewhere in the conversation. If a name isn't
