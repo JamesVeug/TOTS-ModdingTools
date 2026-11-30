@@ -90,6 +90,10 @@ Working on this area:
   link target exists, and every passage is reachable from `StoryData`'s `"start"` — unreachable
   passages are silently dropped.
 
+## Players' setup
+
+Every Tales of the Shire mod's README recommends installing the [BepInEx Pack for Tales of the Shire](https://www.nexusmods.com/talesoftheshirealordoftheringsgame/mods/6) from Nexus Mods to play mods (the user, 2026-11-30); keep it in any README or install step written here.
+
 ## Build
 
 - `dotnet build TOTS_ModdingTools.sln -c Debug` builds both projects.

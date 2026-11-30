@@ -5,6 +5,8 @@ Provides exporting of game files to easily modifythem with a text editor and hav
 
 [Download the Modding Tools mod from Nexus Mods](https://www.nexusmods.com/talesoftheshirealordoftheringsgame/mods/3) 
 
+To play any Tales of the Shire mod, first install the [BepInEx Pack for Tales of the Shire](https://www.nexusmods.com/talesoftheshirealordoftheringsgame/mods/6) from Nexus Mods: it is what lets the game load mods.
+
 
 
 ## [Modding Tools](https://github.com/JamesVeug/TOTS-ModdingTools)
