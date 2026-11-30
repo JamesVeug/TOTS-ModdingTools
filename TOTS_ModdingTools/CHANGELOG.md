@@ -1,3 +1,8 @@
+# Unreleased
+**Fixes:**
+- Fixed sliders in the Mods tab showing "Camera Sensitivity" instead of the setting's name and value
+
+
 # 0.4.0
 **New:**
 - Added support for custom tales (See Examples folder for tale examples)

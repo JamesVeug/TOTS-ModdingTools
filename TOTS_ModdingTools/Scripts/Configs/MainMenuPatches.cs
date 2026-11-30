@@ -823,7 +823,7 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
             return;
         }
 
-        TMP_Text label = slider.FindChild<TMP_Text>("Label");
+        TMP_Text label = slider.FindChild<TMP_Text>("Content/Text (TMP)");
         Slider sliderComponent = slider.SafeGetComponentInChildren<Slider>();
         sliderComponent.wholeNumbers = false;
         sliderComponent.minValue = min;
@@ -846,7 +846,7 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
             return;
         }
 
-        TMP_Text label = slider.FindChild<TMP_Text>("Label");
+        TMP_Text label = slider.FindChild<TMP_Text>("Content/Text (TMP)");
         Slider sliderComponent = slider.SafeGetComponentInChildren<Slider>();
         sliderComponent.wholeNumbers = true;
         sliderComponent.minValue = min;
