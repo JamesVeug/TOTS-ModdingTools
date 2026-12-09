@@ -1,13 +1,15 @@
-# Unreleased
+# 0.5.0
 **New:**
 - Added a developer console for testing mods, off by default: turn on `Enable Developer Console` in the Mods tab and press ` (the key under Esc). `help` lists the commands: teleport, time and weather, items and coins, starting tales, reloading JSON, a free-roam camera, copying the player's or camera's coordinates, opening the game's own Debug Menu (`debugui`), and more. See `Docs/DeveloperConsole.md`
 - Mods add their own console commands with `[ConsoleCommand("name", "description")]` on a static method
 
 **Fixes:**
-- Fixed sliders in the Mods tab showing "Camera Sensitivity" instead of the setting's name and value
-- Fixed a tale breaking apart when `::` appears in its text (a passage starts with `::` only at the start of a line)
-- Tales now read Twine's `[[Target<-Text]]` and `[[Text|Target]]` links, not only `[[Text->Target]]`
-- Fixed the game crashing when a tale's choice leads back to an earlier passage: the link is left out and logged
+- Fixed custom sliders in the Mods tab showing "Camera Sensitivity" instead of the setting's name and value
+- Fixed some rows in the mods tab overlapping
+- Fixed custom tales breaking apart when `::` appears in its text (a passage starts with `::` only at the start of a line)
+- Fixed custom Tales now read Twine's `[[Target<-Text]]` and `[[Text|Target]]` links, not only `[[Text->Target]]`
+- Fixed crash when custom tale's choice leads back to an earlier passage: the link is left out and logged
+- Fixed logs getting too large due to tales
 
 
 # 0.4.0
