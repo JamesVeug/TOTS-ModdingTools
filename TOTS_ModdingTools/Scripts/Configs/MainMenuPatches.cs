@@ -104,6 +104,12 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
     private GameObject m_Dropdown;
     private GameObject m_InputField;
 
+    /// <summary>
+    /// Inactive parent every template is cloned under, so a clone is configured before Unity runs
+    /// its Awake/OnEnable - see <see cref="CloneAtRest"/>.
+    /// </summary>
+    private GameObject m_TemplateHolder;
+
     private void Awake()
     {
         m_SettingsUI = GetComponentInParent<LorebookSettingsUI>();
@@ -119,23 +125,31 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
             {
                 APILogger.LogInfo("Found Header: " + child.gameObject.name);
                 m_HeaderText = child.gameObject;
-                m_HeaderText.gameObject.SetActive(false);
             }
             else if (child.gameObject.name.Contains("Toggle") && m_Toggle == null)
             {
                 APILogger.LogInfo("Found Toggle: " + child.gameObject.name);
                 m_Toggle = child.gameObject;
-                m_Toggle.gameObject.SetActive(false);
             }
             else if (child.gameObject.name.Contains("Slider") && m_Slider == null)
             {
                 APILogger.LogInfo("Found Slider: " + child.gameObject.name);
                 m_Slider = child.gameObject;
-                m_Slider.gameObject.SetActive(false);
             }
             else
             {
                 Destroy(child.gameObject);
+            }
+        }
+
+        m_TemplateHolder = new GameObject("Templates", typeof(RectTransform));
+        m_TemplateHolder.SetActive(false);
+        m_TemplateHolder.transform.SetParent(transform, false);
+        foreach (GameObject template in new[] { m_HeaderText, m_Toggle, m_Slider })
+        {
+            if (template != null)
+            {
+                template.transform.SetParent(m_TemplateHolder.transform, false);
             }
         }
 
@@ -151,7 +165,6 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
                         m_Dropdown = child.gameObject;
 
                         m_InputField = CreateInputField(null, m_Dropdown);
-                        m_InputField.gameObject.SetActive(false);
                     }
                 }
             }
@@ -173,7 +186,7 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
             return null;
         }
 
-        GameObject clone = Instantiate(template, transform);
+        GameObject clone = CloneAtRest(template);
         clone.name = entry.Definition.Key;
         clone.SetActive(true);
         DisableLocalization(clone);
@@ -183,6 +196,48 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
             m_Buttons.Add(clone);
         }
 
+        return clone;
+    }
+
+    /// <summary>
+    /// Clones a live widget as if it came from a prefab: parked under the inactive holder so none
+    /// of its components run Awake yet, with every intro-tweened child put back at rest, then moved
+    /// into the section. The game's settings rows slide their Content child in from 20px below
+    /// (<see cref="IntroTween"/>), and that tween records its destination in Awake from wherever the
+    /// transform happens to be. A clone taken from a template that was mid-slide, or that had been
+    /// reset by a tab change, kept the offset for good and drew over the row beneath it - which
+    /// rows were affected depended on which tabs had been opened and how quickly.
+    /// </summary>
+    private GameObject CloneAtRest(GameObject template)
+    {
+        GameObject clone = CloneParked(template);
+        clone.transform.SetParent(transform, false);
+        return clone;
+    }
+
+    /// <summary>
+    /// The first half of <see cref="CloneAtRest"/>: the clone stays under the inactive holder, for
+    /// templates of our own.
+    /// </summary>
+    private GameObject CloneParked(GameObject template)
+    {
+        GameObject clone = Instantiate(template, m_TemplateHolder.transform);
+        foreach (IntroTween tween in clone.GetComponentsInChildren<IntroTween>(true))
+        {
+            // Every intro-tweened part of a settings row is a stretched overlay anchored at (0,0)
+            // and scale 1 - the tween only ever moves it away from there.
+            RectTransform rect = tween.transform as RectTransform;
+            if (rect == null)
+            {
+                continue;
+            }
+
+            rect.anchoredPosition3D = Vector3.zero;
+            rect.localScale = Vector3.one;
+        }
+
+        // A tab button grows while it is the selected tab, and the clone copies that scale.
+        clone.transform.localScale = Vector3.one;
         return clone;
     }
 
@@ -240,9 +295,8 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
 
     private GameObject CreateInputField(Sprite background, GameObject dropdownTemplate)
     {
-        GameObject clone = Instantiate(dropdownTemplate, transform);
+        GameObject clone = CloneParked(dropdownTemplate);
         clone.name = "InputField Template";
-        clone.SetActive(false);
 
         GameObject findChild = clone.FindChild("DetailsPanel", false);
         if (findChild != null)
@@ -402,7 +456,7 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
     {
         ModeSelectorUI selector = m_SettingsUI.GetComponentInChildren<ModeSelectorUI>(true);
         Button template = selector.m_ModeButtons[0].m_Button;
-        Button button = Instantiate(template, transform);
+        Button button = CloneAtRest(template.gameObject).GetComponent<Button>();
         button.gameObject.name = label;
         // Replace the event itself, including any serialized listeners inherited from the template.
         button.onClick = new Button.ButtonClickedEvent();
@@ -537,7 +591,7 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
                     : mod.Plugin.Metadata.Version;
             }
 
-            GameObject go = Instantiate(m_HeaderText, transform);
+            GameObject go = CloneAtRest(m_HeaderText);
             go.SetActive(true);
             DisableLocalization(go);
 
