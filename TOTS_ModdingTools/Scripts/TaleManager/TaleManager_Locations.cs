@@ -320,7 +320,7 @@ public static partial class TaleManager
                 layout.Append(", NPC ").Append(i).Append(" at ").Append(Local(blocking, blocking.m_NPCs[i]));
             }
 
-            APILogger.LogInfo(layout.ToString());
+            APILogger.LogVerbose(layout.ToString());
         }
 
         return npcSeats;

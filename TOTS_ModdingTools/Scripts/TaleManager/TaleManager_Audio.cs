@@ -55,21 +55,18 @@ public static partial class TaleManager
                 fileName = fileName.Substring(0, lastFullStop); // DFr_3E02601A
             }
                 
-            APILogger.LogInfo("Looking for technical name: " + fileName);
             ArticyObject o = database.InternalGetObject(fileName);
             if (o != null)
             {
-                APILogger.LogInfo("Found audio file for object: " + o.name);
                 if (o is IObjectWithFeatureDialogueAudio dialogueAudio)
                 {
-                    APILogger.LogInfo("object is IObjectWithFeatureDialogueAudio");
                     AudioClip clip = AudioHelpers.LoadAudioClip(filePath);
                         
                     ArticyObjectVoiceLine voiceLine = ScriptableObject.CreateInstance<ArticyObjectVoiceLine>();
                     voiceLine.name = filePath;
                     voiceLine.AudioClip = clip;
                     voiceLines.Add(language, fileName, voiceLine);
-                    APILogger.LogInfo("assigned voice clip " + voiceLine + " to " + o.technicalName);
+                    APILogger.LogVerbose("Assigned voice clip " + voiceLine + " to " + o.technicalName);
                 }
             }
             else
@@ -78,14 +75,13 @@ public static partial class TaleManager
             }
         }
             
-        APILogger.LogInfo("Done loading audio files");
+        APILogger.LogVerbose("Done loading audio files");
     }
     
     [HarmonyPatch(typeof(DialogueAudioController), nameof(DialogueAudioController.PlayAudio))]
     [HarmonyPrefix]
     public static bool DialogueAudioController_PlayAudio(ArticyObject audioClip)
     {
-        APILogger.LogVerbose("DialogueAudioController_PlayAudio: " + audioClip);
         return true;
     }
     
@@ -93,11 +89,9 @@ public static partial class TaleManager
     [HarmonyPrefix]
     public static bool DialogueAudioController_ApplyAudio(DialogueAudioController __instance)
     {
-        APILogger.LogVerbose("DialogueAudioController_ApplyAudio");
         ArticyObject audioClip = __instance.m_AudioClip;
         if (audioClip is ArticyObjectVoiceLine voiceLine)
         {
-            APILogger.LogVerbose("DialogueAudioController_ApplyAudio is now playing " + voiceLine.name);
             Clip clip = ScriptableObject.CreateInstance<Clip>();
             clip.AudioClip = voiceLine.AudioClip;
           
@@ -113,7 +107,6 @@ public static partial class TaleManager
     [HarmonyPrefix]
     public static bool DialogueAudioController_ClearAudio(DialogueAudioController __instance)
     {
-        APILogger.LogVerbose("DialogueAudioController_ClearAudio");
         if (dialogueAudioinstance != null)
         {
             dialogueAudioinstance.m_AudioSource.Stop();

@@ -47,7 +47,7 @@ public class TaleBehaviour : QuestBehaviour
         OnEnable();
         if (m_RegisteredClient)
         {
-            APILogger.LogInfo("Tale node bound: " + NodeName);
+            APILogger.LogVerbose("Tale node bound: " + NodeName);
         }
     }
 
@@ -63,7 +63,7 @@ public class TaleBehaviour : QuestBehaviour
     {
         base.DoDeactivated();
 
-        APILogger.LogInfo("Tale node deactivated: " + NodeName);
+        APILogger.LogVerbose("Tale node deactivated: " + NodeName);
         Run(Deactivate, "clean-up");
     }
 

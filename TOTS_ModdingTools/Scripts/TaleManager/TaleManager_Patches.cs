@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
@@ -16,26 +16,15 @@ using UnityEngine;
 
 public static partial class TaleManager
 {
-    [HarmonyPatch(typeof(QuestManager.Quest), MethodType.Constructor, new Type[] { typeof(QuestManager), typeof(ArticyObject) })]
-    [HarmonyPrefix]
-    public static void LogQuestManager(QuestManager owner, ArticyObject articyObject)
-    {
-        APILogger.LogVerbose(
-            "QuestManager.Quest Constructor: " + articyObject.technicalName + " (" + articyObject.Id + ")");
-    }
+    // Quest/dialogue tracing patches (quest pump queue, input pins, quest completion, response
+    // branches, every dialogue line) used to live here. They logged on every quest pump and every
+    // line of every conversation - tens of thousands of lines a session on Verbose - so they were
+    // removed. Bring one back temporarily when debugging the flow rather than shipping it.
 
     [HarmonyPatch(typeof(DialoguePlayer), nameof(DialoguePlayer.OnFlowPlayerPaused))]
     [HarmonyPrefix]
     public static void DialoguePlayer_OnFlowPlayerPaused(DialoguePlayer __instance, IFlowObject aObject)
     {
-        string text = "null";
-        if (aObject != null)
-        {
-            text = $"[{aObject.GetType().FullName}] {aObject.ToString()}";
-        }
-
-        APILogger.LogVerbose("DialoguePlayer.OnFlowPlayerPaused: " + text);
-
         // A tale's Reward node hands over items using the game's own ceremony, which reads what to
         // give out of the Reward.* globals. This method is where the game decides it has landed on
         // a reward node, so setting them from a prefix is early enough - and late enough that the
@@ -54,48 +43,12 @@ public static partial class TaleManager
         }
     }
 
-    [HarmonyPatch(typeof(DialogueManager), "TotS.Speech.DialoguePlayer.IInternalDialogueManager.ShowDialogueLine")]
-    [HarmonyPrefix]
-    public static void DialogueManager_ShowDialogueLine(DialogueManager __instance, 
-        ArticyObject speaker,
-        string speakerName,
-        string localizedText,
-        string key,
-        List<DialoguePlayer.ResponseBranch> responses,
-        DialogueBlocking blocking,
-        CameraShot cameraShot,
-        DialoguePlayer.DialogueNode.EmoteData startEmoteData,
-        DialoguePlayer.DialogueNode.EmoteData endEmoteData,
-        ArticyObject pose,
-        ArticyObject audioClip)
-    {
-        APILogger.LogVerbose("DialogueManager_ShowDialogueLine" +
-                             "\n- speaker: " + speaker +
-                             "\n- speakerName: " + speakerName +
-                             "\n- localizedText: " + localizedText +
-                             "\n- key: " + key +
-                             "\n- cameraShot: " + cameraShot +
-                             "\n- startEmoteData: " + startEmoteData +
-                             "\n- endEmoteData: " + endEmoteData +
-                             "\n- pose: " + pose +
-                             "\n- audioClip: " + audioClip);
-    }
-    
     [HarmonyPatch(typeof(DialoguePlayer), nameof(DialoguePlayer.PausedOnDialogueFragment))]
     [HarmonyPrefix]
     public static bool DialoguePlayer_PausedOnDialogueFragment(DialoguePlayer __instance, IFlowObject aObject)
     {
         ArticyObject articyObject = aObject as ArticyObject;
-        StringBuilder builder = new StringBuilder();
-        ArticyObject o = articyObject;
-        while (o != null)
-        {
-            builder.Insert(0, $"[{o.GetType().Name}] {o.id}, {o.technicalName}\n");
-            o = o.Parent;
-        }
-        APILogger.LogVerbose(builder.ToString());
-        
-        
+
         IObjectWithText text = aObject as IObjectWithText;
         IObjectWithLocalizableText key = aObject as IObjectWithLocalizableText;
         ArticyObject speaker = (ArticyObject)null;
@@ -203,194 +156,23 @@ public static partial class TaleManager
         IObjectWithFeatureDialogueAudio iDialogueAudioFeature = __instance.GetObjectWithFeatureInParent<IObjectWithFeatureDialogueAudio>(articyObject);
         if (iDialogueAudioFeature != null)
         {
-            APILogger.LogVerbose("DialoguePlayer_PausedOnDialogueFragment: Found IObjectWithFeatureDialogueAudio with audio clip: " + articyObject.technicalName);
             audioClip = iDialogueAudioFeature.GetFeatureDialogueAudio().AudioClipEntity;
-            APILogger.LogVerbose("DialoguePlayer_PausedOnDialogueFragment: clip: " + audioClip);
             if (audioClip == null)
             {
                 SystemLanguage language = TOTS_ModdingTools.Localization.LocalizationManager.CurrentLanguage;
                 if (voiceLines.TryGetValue(language, articyObject.technicalName, out var audioClipWrapper)
                     || voiceLines.TryGetValue(SystemLanguage.English, articyObject.technicalName, out audioClipWrapper))
                 {
-                    APILogger.LogVerbose("DialoguePlayer_PausedOnDialogueFragment: Found voice clip: " + audioClip);
                     audioClip = audioClipWrapper;
-                }
-                else
-                {
-                    APILogger.LogVerbose("DialoguePlayer_PausedOnDialogueFragment: No voice clip found for: " + articyObject.technicalName);
+                    APILogger.LogVerbose("Playing modded voice line " + audioClipWrapper.name + " for " + articyObject.technicalName);
                 }
             }
-        }
-        else
-        {
-            APILogger.LogVerbose("DialoguePlayer_PausedOnDialogueFragment: Not a audio clip: " + articyObject.technicalName);
         }
 
         __instance.m_CurrentNode = (DialoguePlayer.Node)new DialoguePlayer.DialogueNode(__instance, speaker, text, key,
             startEmoteData, endEmoteData, pose, audioClip, cameraShot, blocking, autoSkip);
 
         return false;
-    }
-
-    [HarmonyPatch(typeof(DialoguePlayer.DialogueNode), nameof(DialoguePlayer.DialogueNode.RebuildResponses))]
-    [HarmonyPrefix]
-    public static bool DialoguePlayer_RebuildResponses(DialoguePlayer.DialogueNode __instance, IList<Branch> branches)
-    {
-        APILogger.LogVerbose("DialoguePlayer.RebuildResponses with " + branches.Count + " branches:");
-        foreach (Branch branch in branches)
-        {
-            string text = "null";
-            if (branch.Target != null)
-            {
-                text = $"[{branch.Target.GetType().FullName}] {branch.Target.ToString()}";
-            }
-        
-            APILogger.LogVerbose(" - Branch: " + text);
-        }
-        
-        return true;
-    }
-
-    [HarmonyPatch(typeof(QuestManager.Quest), nameof(QuestManager.Quest.CompleteInternal))]
-    [HarmonyPrefix]
-    public static bool Quest_CompleteInternal(QuestManager.Quest __instance, List<IOutputPin> outputPins)
-    {
-        APILogger.LogVerbose("Quest.CompleteInternal: " + __instance.Name + " (" + __instance.ID + ")");
-        foreach (IOutputPin outputPin in outputPins)
-        {
-            APILogger.LogVerbose(" - OutputPin " + outputPin.Id + " with " + outputPin.GetOutgoingConnections().Count +
-                              " connections:");
-            foreach (var outgoingConnection in outputPin.GetOutgoingConnections())
-            {
-                var connection = (OutgoingConnection)outgoingConnection;
-                if (connection != null)
-                {
-                    if (connection.mTarget != null)
-                    {
-                        APILogger.LogVerbose("     - To " + connection.mTarget.GetValue().GetDisplayText());
-                    }
-                    else
-                    {
-                        APILogger.LogVerbose("     - To null");
-                    }
-                }
-            }
-        }
-        return true;
-    }
-
-    [HarmonyPatch(typeof(Dialogue), nameof(Dialogue.GetInputPins))]
-    [HarmonyPrefix]
-    public static bool Dialogue_GetInputPins(Dialogue __instance)
-    {
-        APILogger.LogVerbose("Dialogue.GetInputPins: " + __instance.GetDisplayText());
-        foreach (InputPin pin in __instance.mInputPins.value)
-        {
-            if (pin != null)
-            {
-                APILogger.LogVerbose(" - InputPin " + pin.Id + " with " + pin.GetOutgoingConnections().Count +
-                                  " connections:");
-                foreach (var outgoingConnection in pin.GetOutgoingConnections())
-                {
-                    var connection = (OutgoingConnection)outgoingConnection;
-                    if (connection != null)
-                    {
-                        if (connection.mTarget != null)
-                        {
-                            APILogger.LogVerbose("     - To " + connection.mTarget.GetValue().GetDisplayText());
-                        }
-                        else
-                        {
-                            APILogger.LogVerbose("     - To null");
-                        }
-                    }
-                }
-            }
-            else
-            {
-                APILogger.LogVerbose(" - InputPin is null");
-            }
-        }
-
-        return true;
-    }
-
-    [HarmonyPatch(typeof(QuestManager), nameof(QuestManager.Pump))]
-    [HarmonyPrefix]
-    public static bool QuestManager_Pump(QuestManager __instance)
-    {
-        string queue = "Pumping queue:";
-        Queue<QuestManager.PumpStep> steps = __instance.m_PumpQueue;
-        if (steps.Count > 0)
-        {
-            foreach (QuestManager.PumpStep step in steps)
-            {
-                // Get field if it's a Quest or AricyObject
-                FieldInfo[] fields = step.GetType()
-                    .GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-
-                ArticyObject articyObject = null;
-                foreach (FieldInfo field in fields)
-                {
-                    if (field.FieldType == typeof(QuestManager.Quest) &&
-                        field.GetValue(step) is QuestManager.Quest quest)
-                    {
-                        articyObject = quest.m_ArticyObject;
-                        queue += $"\n- [{step.GetType().FullName}] " + quest.Name + "(" + quest.ID + ");";
-                    }
-                    else if (field.FieldType == typeof(ArticyObject) &&
-                             field.GetValue(step) is ArticyObject articyObjectCasted)
-                    {
-                        articyObject = articyObjectCasted;
-                        queue += $"\n- [{step.GetType().FullName}] " + articyObjectCasted.technicalName + "(" +
-                                 articyObject.Id + ");";
-                    }
-                    else
-                    {
-                        queue += $"\n- [{step.GetType().FullName}] {step}";
-                    }
-                }
-
-                if (articyObject != null)
-                {
-                    if (articyObject.id == 72057598333689321UL)
-                    {
-                        QuestManager.PumpCompleteQuest quest = step as QuestManager.PumpCompleteQuest;
-                        if (quest != null)
-                        {
-                            foreach (IOutputPin outputPin in quest.m_OutputPins)
-                            {
-                                queue +=
-                                    $"\n    - OutputPin {outputPin.Id} with {outputPin.GetOutgoingConnections().Count} connections:";
-                                foreach (var outgoingConnection in outputPin.GetOutgoingConnections())
-                                {
-                                    var connection = (OutgoingConnection)outgoingConnection;
-                                    if (connection != null)
-                                    {
-                                        if (connection.mTarget != null)
-                                        {
-                                            queue += $"\n        - To {connection.mTarget.GetValue().GetDisplayText()}";
-                                        }
-                                        else
-                                        {
-                                            queue += $"\n        - To null";
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        else
-                        {
-                            queue += $"\n    - Is actually of type {step.GetType().FullName}";
-                        }
-                    }
-                }
-            }
-
-            APILogger.LogVerbose(queue);
-        }
-
-        return true;
     }
 
     /// <summary>
@@ -405,6 +187,12 @@ public static partial class TaleManager
     [HarmonyPostfix]
     public static void LogDialogueCastPlacement(DialogueManager.BaseDialogueHandle __instance)
     {
+        // Runs for every conversation in the game, tale or not, so only on Verbose.
+        if (APILogger.LogLevel < APILogger.APILogLevel.Verbose)
+        {
+            return;
+        }
+
         try
         {
             const string NewCastLine = "\n  [";
@@ -452,7 +240,7 @@ public static partial class TaleManager
                 }
             }
 
-            APILogger.LogInfo(report.ToString());
+            APILogger.LogVerbose(report.ToString());
         }
         catch (Exception e)
         {
