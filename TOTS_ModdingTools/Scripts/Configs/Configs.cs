@@ -99,8 +99,8 @@ internal static class Configs
             "Type 'help' in it for the commands. Mods add their own commands with [ConsoleCommand]. " +
             "Leave off for normal play.");
 
-        m_DeveloperConsoleKey = Bind("Developer Console", "Open Console Key", UnityEngine.InputSystem.Key.Backquote,
-            "The key that opens and closes the developer console. Backquote is the key under Esc (` and ~).");
+        m_DeveloperConsoleKey = Bind("Developer Console", "Open Console Key", UnityEngine.InputSystem.Key.F1,
+            "The key that opens and closes the developer console.");
     }
 
     private static ConfigEntry<T> Bind<T>(string section, string key, T defaultValue, string description)

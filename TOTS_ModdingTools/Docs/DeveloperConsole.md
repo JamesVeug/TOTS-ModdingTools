@@ -9,8 +9,8 @@ It is **off by default**. Nothing is drawn and no key is watched until you turn 
 ## Turning it on
 
 Main menu → Settings → **Mods** tab → *TOTS Modding Tools* → tick **Enable Developer Console**.
-The same section has **Open Console Key**, which defaults to `Backquote`: the key under Esc, with
-`` ` `` and `~` on it. Both are also in `BepInEx/config/TOTS.ModdingTools.cfg`.
+The same section has **Open Console Key**, which defaults to `F1`. Both are also in
+`BepInEx/config/TOTS.ModdingTools.cfg`.
 
 Press the key to open the console; press it again, or Esc, to close it. It works on the main menu
 and in the world, though most commands need a save loaded.
