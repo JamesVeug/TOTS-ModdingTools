@@ -65,6 +65,7 @@ internal class ModdingToolsPlugin : BaseUnityPlugin
         TaleManager.RegisterLocationHotkeys();
         HotReloadManager.Initialize();
         ModdedSaveManager.Initialize();
+        DeveloperConsole.Initialize(this);
         // StylingManager.Initialize();
         StartLoadingAddressables();
         
@@ -239,7 +240,7 @@ internal class ModdingToolsPlugin : BaseUnityPlugin
         CustomisationColorLoader.LoadAll(files);
     }
 
-    private static void ExportAllFiles()
+    internal static void ExportAllFiles()
     {
         ImportExportUtils.SetDebugPath("");
         CreateExportDirectory();

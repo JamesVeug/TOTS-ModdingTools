@@ -55,6 +55,8 @@
         <Reference Include="$(TOTSPath)/unstripped_corlib/UnityEngine.UnityWebRequestAudioModule.dll" Publicize="true" private="false"/>
         <Reference Include="$(TOTSPath)/unstripped_corlib/UnityEngine.PhysicsModule.dll" Publicize="true" private="false"/>
         <Reference Include="$(TOTSPath)/unstripped_corlib/UnityEngine.AIModule.dll" Publicize="true" private="false"/>
+        <Reference Include="$(TOTSPath)/unstripped_corlib/UnityEngine.ScreenCaptureModule.dll" Publicize="true" private="false"/>
+        <Reference Include="$(TOTSPath)/unstripped_corlib/UnityEngine.TextRenderingModule.dll" Publicize="true" private="false"/>
         
         <Reference Include="$(TOTSPath)/TotS_Data/Managed/Assembly-CSharp.dll" Publicize="true" private="false"/>
         <Reference Include="$(TOTSPath)/TotS_Data/Managed/UniTask.dll" Publicize="false" private="false"/>

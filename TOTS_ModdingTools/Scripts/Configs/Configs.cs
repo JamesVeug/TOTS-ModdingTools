@@ -52,6 +52,14 @@ internal static class Configs
     }
 
 
+    internal static bool EnableDeveloperConsole => m_EnableDeveloperConsole.Value;
+
+    internal static ConfigEntry<bool> EnableDeveloperConsoleEntry => m_EnableDeveloperConsole;
+
+    internal static UnityEngine.InputSystem.Key DeveloperConsoleKey => m_DeveloperConsoleKey.Value;
+
+    private static ConfigEntry<bool> m_EnableDeveloperConsole;
+    private static ConfigEntry<UnityEngine.InputSystem.Key> m_DeveloperConsoleKey;
     private static ConfigEntry<bool> m_ExportGameToJSON;
     private static ConfigEntry<bool> m_HotReloadJSONOnFocus;
     private static ConfigEntry<bool> m_AutoContinueSave;
@@ -85,6 +93,14 @@ internal static class Configs
             "Only auto-continues on the initial boot; quitting to the main menu in-game leaves it up as " +
             "normal. If no save exists yet, the main menu is shown as normal. To reach the menu on boot, " +
             "turn this off.");
+
+        m_EnableDeveloperConsole = Bind("Developer Console", "Enable Developer Console", false,
+            "When true, a text console for testing mods can be opened in the game with the key below. " +
+            "Type 'help' in it for the commands. Mods add their own commands with [ConsoleCommand]. " +
+            "Leave off for normal play.");
+
+        m_DeveloperConsoleKey = Bind("Developer Console", "Open Console Key", UnityEngine.InputSystem.Key.Backquote,
+            "The key that opens and closes the developer console. Backquote is the key under Esc (` and ~).");
     }
 
     private static ConfigEntry<T> Bind<T>(string section, string key, T defaultValue, string description)

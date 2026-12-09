@@ -963,7 +963,7 @@ public class ModsSettingsSection : MonoBehaviour, ISettingsSection
         Dropdown(type, values, entry);
     }
 
-    private static string GetModName(PluginInfo plugin)
+    internal static string GetModName(PluginInfo plugin)
     {
         PluginInfoExtensions.PluginManifest manifest = plugin.Manifest();
         string modName = manifest != null ? manifest.name : plugin.Metadata.Name;

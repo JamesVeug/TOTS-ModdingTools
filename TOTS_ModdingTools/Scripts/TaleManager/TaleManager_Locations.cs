@@ -422,7 +422,7 @@ public static partial class TaleManager
     /// <summary>
     /// The world object for a location name, or null if that part of the map is not loaded.
     /// </summary>
-    private static bool TryFindMapLocationFor(string locationName, out Transform result)
+    internal static bool TryFindMapLocationFor(string locationName, out Transform result)
     {
         result = null;
         if (!TryFindArticyLocation(locationName, out ArticyObject articyLocation))

@@ -1,4 +1,8 @@
 # Unreleased
+**New:**
+- Added a developer console for testing mods, off by default: turn on `Enable Developer Console` in the Mods tab and press ` (the key under Esc). `help` lists the commands: teleport, time and weather, items and coins, starting tales, reloading JSON, a free-roam camera, copying the player's or camera's coordinates, opening the game's own Debug Menu (`debugui`), and more. See `Docs/DeveloperConsole.md`
+- Mods add their own console commands with `[ConsoleCommand("name", "description")]` on a static method
+
 **Fixes:**
 - Fixed sliders in the Mods tab showing "Camera Sensitivity" instead of the setting's name and value
 - Fixed a tale breaking apart when `::` appears in its text (a passage starts with `::` only at the start of a line)

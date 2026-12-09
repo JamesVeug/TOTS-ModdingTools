@@ -199,8 +199,20 @@ public static partial class TaleManager
     /// Articy package from each, wires it into Global_StartTales, and registers it with the database.
     /// Mirrors the proven registration in <see cref="AddTestDialogue"/>.
     /// </summary>
+    /// <summary>One tale the loader registered: its file, package and root node.</summary>
+    public sealed class LoadedTale
+    {
+        public string FilePath;
+        public ArticyPackage Package;
+        public ArticyObject Root;
+    }
+
+    /// <summary>Every tale loaded this session, in load order. Read by the developer console.</summary>
+    public static readonly List<LoadedTale> LoadedTales = new List<LoadedTale>();
+
     public static void LoadAllTales()
     {
+        LoadedTales.Clear();
         ArticyDatabase database = ArticyDatabase.Instance;
         ArticyObject globalStartTales = GetArticyObject<ArticyObject>(72057598333689321UL); // Global_StartTales
 
@@ -260,6 +272,7 @@ public static partial class TaleManager
                 }
 
                 database.forceUpdateDictionaries = true;
+                LoadedTales.Add(new LoadedTale { FilePath = filePath, Package = articyPackage, Root = root });
                 APILogger.LogInfo("Loaded tale package '" + articyPackage.name + "' with " +
                                   articyPackage.mObjects.Count + " objects from " + filePath);
             }

@@ -359,3 +359,24 @@ parameterless and return `void`. Invalid methods are logged and skipped; click f
 Button icons are optional: `[ConfigButton("Open website", ConfigButtonIcon.ExternalLink)]`.
 Supported values: `None` (default, text only) and `ExternalLink` (arrow leaving a square).
 The icon is bundled with Modding Tools and does not depend on the game's font.
+
+## Developer console
+
+A text console inside the game for testing mods: teleport, change the time and weather, give
+yourself items, start a tale, reload your JSON, place a free-roam camera, copy the player's or the
+camera's coordinates, and open the game's own Debug Menu. Off by default: turn on **Enable Developer Console** in the Mods tab and press
+`` ` `` (the key under Esc). Type `help` for the commands.
+
+Your mod adds its own commands with an attribute on a static method:
+
+```csharp
+[TOTS_ModdingTools.ConsoleCommand("mymod.spawn", "Spawns one of my things: mymod.spawn <name> [count=1]")]
+private static string Spawn(string name, int count = 1)
+{
+    return $"Spawned {count} x {name}";
+}
+```
+
+Arguments are parsed from the typed line (strings, numbers, bools, enums, a trailing `string[]`),
+the return value is printed, and exceptions land in the console in red. The full command list and
+the attribute's rules are in [`Docs/DeveloperConsole.md`](Docs/DeveloperConsole.md).
